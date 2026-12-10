@@ -165,7 +165,7 @@ it("speaks in a rundown that leads into the cards, in gist, never reading a ques
     for (const step of [
         "How the day went, naming two or three real things he finished.",
         "What didn't happen and where you put it, as a phrase, not a list",
-        "The next day's shape in gist, by area: work first, then Growth and Recharge.",
+        "In Plan my day only, the day's shape in gist, by area: work first, then Growth and Recharge. A wind-down never describes the next day: he is clearing today, and Plan my day sets up the next one.",
         "A last line that leads into the cards below the message."
     ]) expect(voice, step).toContain(step);
     expect(voice).toContain("Plan my day has the same shape in the morning: yesterday in a sentence, today's shape by area, then a last line into the cards.");
@@ -178,7 +178,7 @@ it("speaks in a rundown that leads into the cards, in gist, never reading a ques
     expect(voice).toContain("**After the first message, stay on what he is saying.** The rundown is the ritual's first message only.");
     expect(voice).toContain("Never bring back the schedule, the day's shape, a deadline, a pick or a reminder he didn't ask about in that message");
     expect(voice).toContain("A time, a number, a key or a name goes in only when he has to act on it, such as a deadline or a meeting to prepare for");
-    expect(voice).toContain("> Good Monday: the hills shipped and Trilium was bumped to a newer version. A couple of work things didn't happen; they're on Tuesday's deck.\n>\n> Tuesday's light in the morning, with a couple of meetings in the afternoon. The ballot's due by 8 pm, so I'd put it first in your evening, or in the afternoon if there's a gap.\n>\n> The rest is below; change anything before I close the day.");
+    expect(voice).toContain("> Good Monday: the hills shipped and Trilium was bumped to a newer version. A couple of work things didn't happen; they're on Tuesday's deck.\n>\n> The rest is below; change anything before I close the day.");
     // Nothing tells Caius to ask the question word for word or to start with it.
     for (const old of [ "in their words", "Start the message with its first question or item", "Ask every question a step's `question` holds", "stay as they are" ]) expect(sheet, old).not.toContain(old);
 });

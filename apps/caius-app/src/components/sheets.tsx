@@ -38,6 +38,17 @@ export function markDone(task: PlanTask) {
     });
 }
 
+/** Takes the line out of its note for good, behind Undo: for a mistake or a duplicate, where Drop would leave it crossed out. */
+export function deleteTask(task: PlanTask) {
+    const ref = refOf(task);
+    if (!ref) {
+        return;
+    }
+    haptic("tick");
+    closeSheet();
+    holdWrite(ref, "dismissed", `Deleted: ${displayText(task.text).text}`, () => api().remove([ ref ]));
+}
+
 /** After a tick that closed a parent's last open sub-item, asks in the snackbar whether to tick the parent too. */
 function offerParent(task: PlanTask, result: WriteResult) {
     const parent = result.results?.[0]?.parentComplete;
@@ -135,9 +146,14 @@ export function TaskSheet({ task, periodKey, suggested }: { task: PlanTask; peri
                 </>
             )}
             {!offline && !suggested && (live || task.state === "done") && <SheetAction glyph="edit_square" label="Edit" onClick={() => openSheet(<RewordSheet task={task} />)} />}
+            {!offline && !suggested && live && (
+                <SheetAction glyph="schedule" label="Estimate" detail={`${task.estMinutes ? `~${formatEstimate(task.estMinutes)}` : "~?"} ▸`}
+                    onClick={() => openSheet(<EstimateSheet task={task} />)} />
+            )}
             <SheetAction glyph="help" label="Why is this here?" onClick={() => openSheet(<ExplainSheet task={task} />)} />
             {conn && <SheetAction glyph="open_in_new" label="Open in Trilium" onClick={() => openInTrilium(conn.url, task.noteId)} />}
             {!offline && !suggested && live && <SheetAction glyph="close" tone="berry" label="Drop…" onClick={() => openSheet(<DropSheet task={task} />)} />}
+            {!offline && !suggested && refOf(task) && <SheetAction glyph="delete" tone="berry" label="Delete" onClick={() => deleteTask(task)} />}
         </>
     );
 }
@@ -290,6 +306,42 @@ export function DropSheet({ task }: { task: PlanTask }) {
                     }
                 });
             }}>Drop it</Button>
+        </>
+    );
+}
+
+// ---- Estimate ----------------------------------------------------------------------------------
+
+const ESTIMATE_CHOICES = [ 15, 30, 45, 60, 90, 120, 180, 240 ];
+
+/** How long a task takes: a chip, or any number of minutes from 5 to 600. */
+export function EstimateSheet({ task }: { task: PlanTask }) {
+    const [ minutes, setMinutes ] = useState<number | null>(task.estMinutes ?? null);
+    const ref = refOf(task);
+    const valid = minutes !== null && Number.isInteger(minutes) && minutes >= 5 && minutes <= 600;
+    return (
+        <>
+            <SheetTitle title="Estimate" sub={displayText(task.text).text} />
+            <div class="chip-row">
+                {ESTIMATE_CHOICES.map((m) => <Chip key={m} selected={minutes === m} onClick={() => setMinutes(m)}>{formatEstimate(m)}</Chip>)}
+            </div>
+            <input class="field" type="number" inputMode="numeric" min={5} max={600} step={5} placeholder="Or minutes, 5 to 600"
+                value={minutes !== null && !ESTIMATE_CHOICES.includes(minutes) ? String(minutes) : ""}
+                onInput={(e) => {
+                    const typed = (e.target as HTMLInputElement).value.trim();
+                    setMinutes(typed ? Number(typed) : null);
+                }} aria-label="Minutes" />
+            <Button kind="primary" disabled={!valid || !ref || minutes === task.estMinutes} onClick={() => {
+                if (!ref || minutes === null) {
+                    return;
+                }
+                closeSheet();
+                void runWrite(() => api().setEstimate([ { ...ref, minutes } ])).then((ok) => {
+                    if (ok) {
+                        snack.value = { text: `Estimate: ~${formatEstimate(minutes)}` };
+                    }
+                });
+            }}>Set estimate</Button>
         </>
     );
 }

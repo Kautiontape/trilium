@@ -28,7 +28,7 @@ export type { PlanView, PlanTask, PlanSection, Capacity, PeriodKind } from './tr
 export { buildDoc } from './trilium/journal.js';
 export { projectPicks, readProjectPicks } from './trilium/projects.js';
 export type { ProjectNote, ProjectPick } from './trilium/projects.js';
-export { addTasks, acceptTasks, commitTasks, dismissTasks, EVENING_REASON, moveTasks, placeTasks, setAreas, setEstimates, setStates } from './trilium/plan.js';
+export { addTasks, acceptTasks, commitTasks, dismissTasks, EVENING_REASON, moveTasks, placeTasks, removeTasks, setAreas, setEstimates, setStates } from './trilium/plan.js';
 export { rewordTasks } from './trilium/reword.js';
 export type { RewordRequest } from './trilium/reword.js';
 export { rewordTask } from './trilium/reword-html.js';

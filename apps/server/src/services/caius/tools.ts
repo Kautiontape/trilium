@@ -79,6 +79,14 @@ export function createCaiusTools(
             execute: parsed(toolInputs.dismiss, service.dismiss)
         },
 
+        caius_remove: {
+            description: "Delete tasks from their notes for good, each with its sub-items, in any state: a line written by mistake, or one that is there twice. Nothing is left behind and nothing records it, so it can't be undone; a task the user decided against is dropped with caius_set_state (cancelled, with the reason) instead, which keeps the line. Only on the user's word delete or remove. A Suggested item is refused (suggested): dismiss it. Takes a list of items.",
+            inputSchema: toolInputs.remove,
+            async: true,
+            mutates: true,
+            execute: parsed(toolInputs.remove, service.remove)
+        },
+
         caius_set_state: {
             description: "Mark tasks done, doing or cancelled. A cancelled task needs a reason. A tick that closes a parent's last open sub-item answers parentComplete: ask the user before ticking the parent. Takes a list of items.",
             inputSchema: toolInputs.setState,

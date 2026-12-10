@@ -5,7 +5,7 @@ import { Capacitor } from "@capacitor/core";
 import type { ActionPerformed } from "@capacitor/local-notifications";
 import { useEffect, useRef } from "preact/hooks";
 
-import { appVisible, chatActivity, chatOnScreen, closeRitual, minimizeRitual, onboarding, openRitual, quickAddRequested, resumed, ritual, runWaiting, settingsOpen, tab, type Tab, withDay } from "./app-state.js";
+import { appVisible, askEpoch, chatActivity, chatOnScreen, closeRitual, minimizeRitual, onboarding, openRitual, pastChat, quickAddRequested, resumed, ritual, runWaiting, settingsOpen, tab, type Tab, withDay } from "./app-state.js";
 import { MiniChat } from "./components/MiniChat.js";
 import { QuickAdd } from "./components/QuickAdd.js";
 import { closeSheet, Icon, type IconName, openSheet, sheet, SheetHost, Snackbar } from "./components/ui.js";
@@ -15,8 +15,8 @@ import { loadConnection } from "./lib/connection.js";
 import { nextWorkdayKey } from "./lib/day.js";
 import type { Reminder } from "./lib/local.js";
 import { scheduleNudges, scheduleReminder, setUpNotifications, snoozeNudge } from "./lib/notify.js";
-import { api, appNow, connection, flushHeld, refreshToday, reminders, runWrite, saveReminders, settings, today } from "./lib/store.js";
-import { Ask, Ritual } from "./screens/Chat.js";
+import { api, appNow, connection, flushHeld, planDayKey, refreshToday, reminders, runWrite, saveReminders, settings, today } from "./lib/store.js";
+import { Ask, PastChat, Ritual } from "./screens/Chat.js";
 import { Connect } from "./screens/Connect.js";
 import { Plan } from "./screens/Plan.js";
 import { Reminders } from "./screens/Reminders.js";
@@ -82,6 +82,7 @@ export function App() {
         return <><Connect /><Snackbar /></>;
     }
     const open = ritual.value;
+    const past = pastChat.value;
     askVisited.current ||= tab.value === "ask";
     const ask = chatActivity.value.ask;
     if (askDay.current === undefined || !(ask?.working || ask?.unseen || chatOnScreen("ask"))) {
@@ -90,11 +91,11 @@ export function App() {
 
     return (
         <>
-            <div class="shell" hidden={settingsOpen.value || (!!open && !open.minimized)}>
+            <div class="shell" hidden={settingsOpen.value || !!past || (!!open && !open.minimized)}>
                 <main class="shell-main">
                     {tab.value === "today" && <Today />}
                     {tab.value === "plan" && <Plan />}
-                    {askVisited.current && <div key={askDay.current} class="ask-host" hidden={tab.value !== "ask"}><Ask day={askDay.current} /></div>}
+                    {askVisited.current && <div key={`${askDay.current}:${askEpoch.value}`} class="ask-host" hidden={tab.value !== "ask"}><Ask day={askDay.current} /></div>}
                     {tab.value === "reminders" && <Reminders />}
                 </main>
                 <MiniChat />
@@ -112,10 +113,11 @@ export function App() {
                 </nav>
             </div>
             {open && (
-                <div key={`${open.kind}:${open.date}`} class="ritual-host" hidden={settingsOpen.value || open.minimized}>
+                <div key={`${open.kind}:${open.date}`} class="ritual-host" hidden={settingsOpen.value || !!past || open.minimized}>
                     <Ritual kind={open.kind} date={open.date} noteId={open.noteId} minimized={!!open.minimized} />
                 </div>
             )}
+            {past && <div key={past.noteId} class="ritual-host" hidden={settingsOpen.value}><PastChat chat={past} /></div>}
             {settingsOpen.value && <Settings />}
             <SheetHost />
             <Snackbar />
@@ -149,6 +151,8 @@ async function boot() {
             closeSheet();
         } else if (settingsOpen.value) {
             settingsOpen.value = false;
+        } else if (pastChat.value) {
+            pastChat.value = null;
         } else if (ritual.value && !ritual.value.minimized) {
             // A running turn goes on behind the mini bar instead of being dropped.
             if (chatActivity.value.ritual?.working) {
@@ -189,7 +193,7 @@ function applyLaunchUrl(url: string) {
             quickAddRequested.value++;
             break;
         case "plan":
-            withDay((d) => openRitual("plan", d), day);
+            withDay((d) => openRitual("plan", planDay(d)), day);
             break;
         case "winddown":
             withDay((d) => openRitual("winddown", d), day);
@@ -198,6 +202,12 @@ function applyLaunchUrl(url: string) {
             tab.value = "ask";
             break;
     }
+}
+
+/** The day a Plan my day started for `day` is about: the next workday when `day` is today and wound down. */
+function planDay(day: string) {
+    const data = today.value;
+    return data?.key === day ? planDayKey(data) : day;
 }
 
 /**
@@ -249,7 +259,7 @@ function runNudgeAction(actionId: string, notification: ActionPerformed["notific
     const extra = (notification.extra ?? {}) as { nudge?: string };
     switch (actionId) {
         case "plan":
-            openRitual("plan", day);
+            openRitual("plan", planDay(day));
             break;
         case "winddown":
             openRitual("winddown", day);
@@ -270,7 +280,7 @@ function runNudgeAction(actionId: string, notification: ActionPerformed["notific
             break;
         default:
             tab.value = "today";
-            if (extra.nudge === "plan" || extra.nudge === "catchup") openRitual("plan", day);
+            if (extra.nudge === "plan" || extra.nudge === "catchup") openRitual("plan", planDay(day));
             if (extra.nudge === "winddown") openRitual("winddown", day);
     }
 }

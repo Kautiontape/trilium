@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parse } from 'node-html-parser';
-import { moveInMainList, placeForwarded, placeInDay, placeInMainList, placeTask, setTaskArea, setTaskEstimate, setTaskState, takeSuggested, itemMarkup } from './plan-html.js';
+import { moveInMainList, placeForwarded, placeInDay, placeInMainList, placeTask, removeTask, setTaskArea, setTaskEstimate, setTaskState, takeSuggested, itemMarkup } from './plan-html.js';
 import { htmlToMarkdown } from './markdown.js';
 import { critical, li, STATES, TEMPLATE, ul } from './helpers.js';
 
@@ -450,5 +450,32 @@ describe('setTaskEstimate on a reopened moved line', () => {
     expect(bare.ok && words(bare.html)).toBe(`Write it ~30m ${mark}`);
     const tokens = setTaskEstimate(noteOf(`Write it ~30m ! ${mark}`), 'r1', 45);
     expect(tokens.ok && words(tokens.html)).toBe(`Write it ~45m ! ${mark}`);
+  });
+});
+
+describe('removeTask', () => {
+  it('removes a task in any state with its sub-items, and the list, heading or block it leaves empty', () => {
+    const sub = ul(li('s1', 'Sub'));
+    const html = critical(li('c1', 'Must')) + '<h3>Morning</h3>' + ul(li('e1', 'One', { sub }), li('e2', 'Twice', { state: 'cancelled', checked: true }))
+      + '<h3>Evening</h3>' + ul(li('e3', 'Alone')) + '<h2>On deck</h2>' + ul(li('d1', 'Maybe'));
+    const dropped = removeTask(html, 'e2');
+    expect(dropped).toMatchObject({ ok: true, text: 'Twice' });
+    expect(ids(dropped.ok ? dropped.html : '')).toEqual(['c1', 'e1', 's1', 'e3', 'd1']);
+    const parent = removeTask(html, 'e1');
+    expect(ids(parent.ok ? parent.html : '')).toEqual(['c1', 'e2', 'e3', 'd1']);
+    const child = removeTask(html, 's1');
+    expect(child.ok ? child.html : '').toContain(li('e1', 'One') + li('e2', 'Twice', { state: 'cancelled', checked: true }));
+    const alone = removeTask(html, 'e3');
+    expect(alone.ok ? alone.html : '').toContain('<h3>Evening</h3><h2>On deck</h2>');
+    const deck = removeTask(html, 'd1');
+    expect(deck.ok ? deck.html : '').not.toContain('On deck');
+    const must = removeTask(html, 'c1');
+    expect(must.ok ? must.html : '').not.toContain('<aside');
+  });
+  it('refuses a Suggested item, a Meetings bullet and an unknown id', () => {
+    const html = '<h3>Meetings</h3>' + ul(li('m1', '10:00 Standup')) + '<h3>Work</h3>' + ul(li('e1', 'One')) + '<h2>Suggested</h2>' + ul(li('es1', 'Maybe'));
+    expect(removeTask(html, 'es1')).toEqual({ ok: false, reason: 'suggested' });
+    expect(removeTask(html, 'm1')).toEqual({ ok: false, reason: 'prose_section' });
+    expect(removeTask(html, 'nope')).toEqual({ ok: false, reason: 'not_found' });
   });
 });

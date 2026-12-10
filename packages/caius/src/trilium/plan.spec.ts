@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect } from 'vitest';
-import { acceptTasks, addTasks, dismissTasks, EVENING_REASON, moveTasks, placeTasks, setAreas, setEstimates, setStates } from './plan.js';
+import { acceptTasks, addTasks, dismissTasks, EVENING_REASON, moveTasks, placeTasks, removeTasks, setAreas, setEstimates, setStates } from './plan.js';
 import { keyConfig, parseSource, setKeyConfig, taskKeys, textHash } from './keys.js';
 import { readPlan } from './plan-read.js';
 import { fakeTrilium, li, periodNote, STATES, TEMPLATE, ul } from './helpers.js';
@@ -381,6 +381,32 @@ describe('dismissTasks', () => {
     expect(r).toMatchObject({ status: 'skipped', reason: 'edited', detail: expect.stringContaining('re-run') });
     expect(f.log).toEqual(['label d caiusDismissed=QRS-9']);
     expect(f.html.d).toContain('<p>x</p>');
+  });
+});
+
+describe('removeTasks', () => {
+  const html = '<h3>Work</h3>' + ul(li('e1', 'One'), li('e2', 'One', { state: 'cancelled', checked: true })) + '<h2>Suggested</h2>' + ul(li('es1', 'Maybe'));
+
+  it('removes the line, reports its words, and a second run finds nothing', async () => {
+    const f = fakeTrilium(seed(html));
+    expect((await removeTasks(f.api, [{ noteId: 'd', listItemId: 'e2' }], base))[0]).toMatchObject({ status: 'removed', detail: 'One' });
+    expect(f.log).toEqual(['put d']);
+    expect(f.html.d).toBe('<h3>Work</h3>' + ul(li('e1', 'One')) + '<h2>Suggested</h2>' + ul(li('es1', 'Maybe')));
+    expect((await removeTasks(f.api, [{ noteId: 'd', listItemId: 'e2' }], base))[0]).toMatchObject({ status: 'skipped', reason: 'not_found' });
+  });
+  it('refuses a Suggested item, writes nothing on a dry run, and drops a write to a changed note', async () => {
+    const f = fakeTrilium(seed(html));
+    expect((await removeTasks(f.api, [{ noteId: 'd', listItemId: 'es1' }], base))[0]).toMatchObject({ status: 'skipped', reason: 'suggested' });
+    expect((await removeTasks(f.api, [{ noteId: 'd', listItemId: 'e1' }], { ...base, dryRun: true }))[0]).toMatchObject({ status: 'removed', dryRun: true });
+    expect(f.log).toEqual([]);
+    const content = f.api.content;
+    f.api.content = async (id) => {
+      const read = await content(id);
+      f.html.d += '<p>x</p>';
+      return read;
+    };
+    expect((await removeTasks(f.api, [{ noteId: 'd', listItemId: 'e1' }], base))[0]).toMatchObject({ status: 'skipped', reason: 'edited' });
+    expect(f.log).toEqual([]);
   });
 });
 

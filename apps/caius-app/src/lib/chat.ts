@@ -86,6 +86,22 @@ export function chatApi(conn: Connection) {
             await readChunks(res.body, onChunk, signal);
         },
 
+        /** The Caius conversations saved on the server, the one changed last first. */
+        list: async (limit = 30): Promise<ChatSummary[]> => {
+            const res = await request({
+                method: "GET",
+                url: `${conn.url}/etapi/caius/chats?limit=${limit}`,
+                headers: { Authorization: `Bearer ${conn.token}` }
+            });
+            if (res.status === 404) {
+                throw new NeedsServerUpdateError();
+            }
+            if (res.status < 200 || res.status >= 300) {
+                throw new HttpError(res.status, res.text);
+            }
+            return (JSON.parse(res.text) as { chats?: ChatSummary[] }).chats ?? [];
+        },
+
         /** What the server holds of the note's latest turn: the saved transcript, whether it still runs, and how many chunks it has. */
         turnState: async (noteId: string): Promise<TurnState> => {
             const res = await request({
@@ -144,6 +160,19 @@ export interface TurnState {
     running: boolean;
     replyId: string | null;
     chunks: number;
+}
+
+/** A saved conversation as `GET /etapi/caius/chats` lists it. */
+export interface ChatSummary {
+    noteId: string;
+    kind: ChatKind;
+    /** The day its opener names. */
+    date: string;
+    preview: string;
+    messages: number;
+    /** When it last changed, UTC, `YYYY-MM-DD HH:mm:ss.SSSZ`. */
+    modified: string;
+    running: boolean;
 }
 
 /** Reads an SSE body to its end, calling `onChunk` for each chunk. */
@@ -322,13 +351,44 @@ export function stepHasBody(step: RitualStep): boolean {
             return some(d.items);
         case "plan:inputs":
             return some(d.onDeck) || some(d.candidates) || some(d.unmarked);
-        case "winddown:next":
-            return some(d.candidates) || !!d.capacity?.sentence || !!d.summary;
         case "winddown:context":
             return some(d.context);
         default:
             return false;
     }
+}
+
+/**
+ * Whether a ritual has made its writes, so the chat can offer to finish: its latest apply call that
+ * wrote (not a `check`, not a failure) is Plan my day's, or is a Wind down's that closed the day and
+ * hands nothing on to Plan my day. A server from before `closed` counts as closed.
+ */
+export function ritualDone(kind: ChatKind, messages: StoredMessage[]): boolean {
+    const applied = messages
+        .flatMap((message) => Array.isArray(message.content) ? message.content : [])
+        .flatMap((block) => block.type === "tool_call" ? [ block.toolCall ] : [])
+        .flatMap((call) => {
+            const tool = call.toolName.replace(/^mcp__\w+?__/, "");
+            const result = call.result && !call.isError ? parseResult(call.result) as ApplyResult | null : null;
+            const wrote = (tool === "caius_plan_apply" || tool === "caius_winddown_apply") && !!result && !result.error && result.next !== "check";
+            return wrote ? [ { tool, result } ] : [];
+        })
+        .at(-1);
+    if (!applied || kind === "ask") {
+        return false;
+    }
+    if (applied.tool === "caius_plan_apply") {
+        return true;
+    }
+    return kind === "winddown" && applied.result.next !== "planday" && !applied.result.planday && applied.result.closed !== false;
+}
+
+/** The fields of an apply tool's answer that say whether the ritual is over. */
+interface ApplyResult {
+    error?: string;
+    next?: string | null;
+    planday?: unknown;
+    closed?: boolean;
 }
 
 /** The server has no phone chat routes: it predates them. */
@@ -370,50 +430,4 @@ export class NoTurnError extends Error {
         super("The server has no running turn for this chat.");
         this.name = "NoTurnError";
     }
-}
-
-/** The line the transcript shows while Caius works and the turn has no text yet. */
-export function workingLine(turn: AssistantTurn | null): string {
-    return turn?.blocks.some((b) => b.type === "tool_call") ? "Caius is writing…" : "Caius is reading the Journal…";
-}
-
-/**
- * The mini bar's line for a chat: while Caius works, the streaming text's last line or the working
- * line; once done, the error or the first line of the last reply. Null before the chat has a reply.
- */
-export function activityLine(working: boolean, streaming: AssistantTurn | null, messages: StoredMessage[], error: string | null): string | null {
-    if (working) {
-        return (streaming && latestLine(turnText(streaming.blocks))) || workingLine(streaming);
-    }
-    if (error) {
-        return firstLine(error);
-    }
-    const reply = messages.findLast((m) => m.role === "assistant" && m.type !== "thinking");
-    if (!reply) {
-        return null;
-    }
-    return firstLine(typeof reply.content === "string" ? reply.content : turnText(reply.content));
-}
-
-/** The last non-blank line of `text`, as plain words for the mini bar and the notification. */
-export function latestLine(text: string): string {
-    return plainLine(text.split("\n").reverse());
-}
-
-/** The first non-blank line of `text`, as plain words for the mini bar and the notification. */
-export function firstLine(text: string): string {
-    return plainLine(text.split("\n"));
-}
-
-function plainLine(lines: string[]): string {
-    for (const line of lines) {
-        const plain = line
-            .replace(/^\s*(?:#{1,6}\s+|>\s?|[-*•]\s+|\d+[.)]\s+)/, "")
-            .replace(/\*\*|[*_]/g, "")
-            .trim();
-        if (plain) {
-            return plain.length > 120 ? `${plain.slice(0, 119)}…` : plain;
-        }
-    }
-    return "";
 }

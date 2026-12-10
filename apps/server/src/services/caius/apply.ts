@@ -679,7 +679,7 @@ export async function windDownApply(deps: ApplyDeps, asked: WindDownApplyInput) 
         // The next workday's load as the writes left it, for the agent to push back on an overloaded day.
         const load = loadOf(read, await readPlan(store, "day", targetDay, now), targetDay);
         return {
-            ...withDateLabels({ date, targetDay, written, skipped, load, next: morning ? "planday" : null, say: morning ? `${say} ${t("caius.say.next_planday")}` : say }),
+            ...withDateLabels({ date, targetDay, written, skipped, load, closed, next: morning ? "planday" : null, say: morning ? `${say} ${t("caius.say.next_planday")}` : say }),
             ...(morning ? { nextCall: { tool: "caius_planday", date: targetDay } } : {})
         };
     });

@@ -30,6 +30,7 @@ import {
   placeInMainList,
   placeProblem,
   placeTask,
+  removeTask,
   setTaskArea,
   setTaskEstimate,
   setTaskState,
@@ -131,7 +132,7 @@ export type PlanSkip =
 export type PlanResult<R> = R &
   (
     | {
-        status: 'added' | 'accepted' | 'dismissed' | 'updated' | 'moved' | 'unchanged';
+        status: 'added' | 'accepted' | 'dismissed' | 'removed' | 'updated' | 'moved' | 'unchanged';
         detail?: string;
         dryRun?: boolean;
         /** The note written (add: the day, week or month note). */
@@ -476,6 +477,29 @@ export async function dismissTasks(api: NoteStore, reqs: ItemRequest[], opts: Pl
       return skip(req, 'edited', 'note changed after the dismissal label was added; the item is still listed, so re-run to remove it');
     }
     return { ...req, status: 'dismissed', key };
+  });
+}
+
+/**
+ * Removes tasks from their notes for good, sub-items included: a line written by mistake or twice.
+ * Nothing records the removal, so a task that should leave a trace is dropped with `setStates`.
+ */
+export async function removeTasks(api: NoteStore, reqs: ItemRequest[], opts: PlanOptions = {}): Promise<Done<ItemRequest>[]> {
+  return eachSequentially(reqs, async (req) => {
+    if (!validItem(req)) return skip(req, 'bad_request', 'need noteId and listItemId');
+    const loaded = await loadNote(api, req.noteId);
+    if ('problem' in loaded) return skip(req, 'unreadable', loaded.problem);
+    const html = await api.content(req.noteId);
+    const removed = removeTask(html, req.listItemId);
+    if (!removed.ok) {
+      const detail = removed.reason === 'suggested' ? 'dismiss a Suggested item instead' : removed.reason === 'prose_section' ? PROSE_DETAIL : undefined;
+      return skip(req, removed.reason, detail);
+    }
+    if (opts.dryRun) {
+      return { ...req, status: 'removed', dryRun: true, detail: removed.text, changes: [{ noteId: req.noteId, role: 'target', before: html, after: removed.html }] };
+    }
+    if (!(await api.putContent(req.noteId, removed.html, html))) return skip(req, 'edited', 'note changed meanwhile; nothing written');
+    return { ...req, status: 'removed', detail: removed.text };
   });
 }
 

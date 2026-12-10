@@ -387,3 +387,73 @@
 
     & p { margin: 0; }
 }
+
+.work-trail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 14px;
+    line-height: 20px;
+
+    & li {
+        display: flex;
+        align-items: center;
+        gap: var(--s2);
+    }
+
+    & li.failed { color: var(--berry); }
+    & .icon { flex: none; }
+}
+
+.ritual-finish {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s3);
+    padding: var(--s4);
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+
+    & p { margin: 0; }
+}
+
+.past-chat-actions {
+    display: flex;
+    padding: var(--s3) var(--s4);
+
+    & .btn { flex: 1; }
+}
+
+.history-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.history-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s3);
+    padding: var(--s3) 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+}
+
+.history-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.history-preview {
+    overflow: hidden;
+    font-size: 14px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}

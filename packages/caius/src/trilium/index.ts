@@ -22,7 +22,7 @@ export type { SectionKind } from './sections.js';
 export { readPlan, buildPlanView, findPeriodNote, findPeriodNotes, duplicateWarnings, readDuplicatePlans, dismissedKeys, isPeriodKey, periodPath, PERIODS, DISMISSED_LABEL, DEFAULT_ESTIMATE } from './plan-read.js';
 export type { PlanView, PlanTask, PlanSection, Capacity, PeriodKind } from './plan-read.js';
 export { buildDoc } from './journal.js';
-export { addTasks, acceptTasks, dismissTasks, EVENING_REASON, setStates } from './plan.js';
+export { addTasks, acceptTasks, dismissTasks, EVENING_REASON, removeTasks, setStates } from './plan.js';
 export type { AddRequest, AcceptRequest, ItemRequest, PlanResult, PlanOptions, PlanSkip } from './plan.js';
 export { taskKeys, parseSource, parseEstimate, textHash, setKeyConfig, keyConfig } from './keys.js';
 export type { KeyConfig } from './keys.js';

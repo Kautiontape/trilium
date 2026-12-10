@@ -182,7 +182,15 @@ function NudgeCard({ data, now }: { data: TodayData; now: Date }) {
     }
     if (state === "wound_down") {
         const at = data.nudge && "woundDownAt" in data.nudge ? data.nudge.woundDownAt : null;
-        return <p class="nudge-quiet ink-2">Wound down{at ? ` at ${at}` : ""}. Anything new lands on {dayLabel(nextWorkdayKey(data.key))}'s On deck.</p>;
+        const next = nextWorkdayKey(data.key);
+        return (
+            <>
+                <p class="nudge-quiet ink-2">Wound down{at ? ` at ${at}` : ""}. Anything new lands on {dayLabel(next)}'s On deck.</p>
+                <div class="nudge-quiet rituals-row">
+                    <Button disabled={offline} onClick={() => openRitual("plan", next)}>Plan {dayLabel(next)}</Button>
+                </div>
+            </>
+        );
     }
     if (serverStatus.value === null) {
         return (

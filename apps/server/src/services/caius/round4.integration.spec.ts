@@ -661,9 +661,11 @@ describe("fix round 1: a re-run by his words finds what the first run did", () =
         const first = await call("caius_winddown_apply", { date: DAY, done: [ "111", "laundry" ] });
         expect(first.skipped).toEqual([ expect.objectContaining({ kind: "done", reason: "not_offered" }) ]);
         expect(await labelsOf(DAY, "caiusWoundDown")).toEqual([]);
+        expect(first.closed).toBe(false);
         // The first run forwarded the bag and Dave to Thursday as proposed; the re-run settles those copies.
         const second = await call("caius_winddown_apply", { date: DAY, done: [ "111", "the bag" ], fates: [ { listItemId: "dave", drop: "not needed" } ] });
         expect(second.skipped).toEqual([]);
+        expect(second.closed).toBe(true);
         expect(await labelsOf(DAY, "caiusWoundDown")).toHaveLength(1);
         const thursday = Object.fromEntries((await tasksOf("2027-05-20")).map((task: any) => [ task.text, task.state ]));
         expect(thursday["Pack the climbing gym bag"]).toBe("done");
