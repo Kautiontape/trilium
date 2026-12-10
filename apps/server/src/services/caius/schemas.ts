@@ -100,6 +100,8 @@ const acceptItem = z.object({
 
 const dismissItem = z.object(taskRef);
 
+const removeItem = z.object(taskRef);
+
 const stateItem = z.object({
     ...taskRef,
     state: z.enum(["done", "doing", "cancelled"]).describe("The state to put the task in"),
@@ -505,6 +507,7 @@ export const toolInputs = {
     add: writes(addItem),
     accept: writes(acceptItem),
     dismiss: writes(dismissItem),
+    remove: writes(removeItem),
     setState: writes(stateItem),
     setArea: writes(areaItem),
     place: writes(placeItem),
@@ -527,6 +530,7 @@ export const routeInputs = {
     add: writes(addItem),
     accept: writes(acceptItem.safeExtend(version)),
     dismiss: writes(dismissItem.extend(version)),
+    remove: writes(removeItem.extend(version)),
     setState: writes(stateItem.safeExtend(version)),
     setArea: writes(areaItem.safeExtend(version)),
     place: writes(placeItem.safeExtend(version)),
@@ -574,6 +578,7 @@ export type WindDownApplyInput = z.output<typeof windDownApply>;
 export type AddInput = z.infer<typeof toolInputs.add>;
 export type AcceptInput = z.infer<typeof routeInputs.accept>;
 export type DismissInput = z.infer<typeof routeInputs.dismiss>;
+export type RemoveInput = z.infer<typeof routeInputs.remove>;
 export type SetStateInput = z.infer<typeof routeInputs.setState>;
 export type SetAreaInput = z.infer<typeof routeInputs.setArea>;
 export type PlaceInput = z.infer<typeof routeInputs.place>;

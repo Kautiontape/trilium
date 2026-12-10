@@ -5,13 +5,13 @@ import { useEffect, useState } from "preact/hooks";
 
 import { openRitual, openSettings } from "../app-state.js";
 import { groupedRows } from "../components/ParentRow.js";
-import { acceptFromSwipe, dismissSuggestion, DropSheet, ExplainSheet, ForwardSheet, markDone, OriginBlock, TaskSheet } from "../components/sheets.js";
+import { acceptFromSwipe, deleteTask, dismissSuggestion, DropSheet, ExplainSheet, ForwardSheet, markDone, OriginBlock, TaskSheet } from "../components/sheets.js";
 import { displayText, TaskRow } from "../components/TaskRow.js";
 import { Button, Card, closeSheet, haptic, Icon, openSheet, SheetAction, SheetTitle } from "../components/ui.js";
 import type { Lane, OpenResult, OpenTask, PeriodKind, PlanTask, PlanView } from "../lib/caius.js";
 import { addDays, addMonths, addWeeks, dayLabel, duration, monthLabel, nextWorkdayKey, periodLabel, relativePeriod, weekLabel, weekOf } from "../lib/day.js";
 import { readLocal, writeLocal } from "../lib/local.js";
-import { api, holdWrite, messageOf, refOf, revision, taskKey, today } from "../lib/store.js";
+import { api, holdWrite, messageOf, planDayKey, refOf, revision, taskKey, today } from "../lib/store.js";
 
 const LANES: { lane: Lane; title: string }[] = [
     { lane: "overdue", title: "Overdue" },
@@ -33,7 +33,9 @@ function lastPeriod(): PeriodKind {
  * The desktop Plan tab, reshaped for a thumb: a day, week or month with ‹ › and Today, its list,
  * and the Pull in lanes (Overdue, This week, This month), each row naming where it comes from. The
  * overdue tail is worked off here a few rows at a time, never pushed onto Today. A day offers Plan
- * my day for it; a day that hasn't started yet gets planned early, which he chose by tapping.
+ * my day for it; a day that hasn't started yet gets planned early, which he chose by tapping. Once
+ * today is wound down the day view opens on the next workday, and a wound-down day shows its list
+ * alone: no Plan my day, no Pull in lanes.
  */
 export function Plan() {
     const base = today.value?.key;
@@ -41,7 +43,21 @@ export function Plan() {
     const [ key, setKey ] = useState<string | null>(null);
     const [ view, setView ] = useState<PlanView | null>(null);
     const [ error, setError ] = useState<string | null>(null);
-    const current = key ?? (base ? keyFor(period, base) : null);
+    const planBase = today.value ? planDayKey(today.value) : undefined;
+    const current = key ?? (base && planBase ? keyFor(period, period === "day" ? planBase : base) : null);
+    const [ closedDays, setClosedDays ] = useState<Record<string, boolean>>({});
+    const closed = period === "day" && !!current && (current === base ? today.value?.nudge?.state === "wound_down" : closedDays[current] === true);
+
+    useEffect(() => {
+        if (period !== "day" || !current || current === base) {
+            return;
+        }
+        let stale = false;
+        api().nudge(current).then((nudge) => !stale && setClosedDays((days) => ({ ...days, [current]: nudge?.state === "wound_down" })), () => undefined);
+        return () => {
+            stale = true;
+        };
+    }, [ period, current, base, revision.value ]);
 
     useEffect(() => {
         if (!current) {
@@ -82,20 +98,21 @@ export function Plan() {
                 </div>
                 <div class="stepper">
                     <button type="button" class="icon-btn" aria-label="Earlier" onClick={() => step(-1)}>‹</button>
-                    <Button kind="quiet" onClick={() => setKey(null)}>Today</Button>
+                    <Button kind="quiet" onClick={() => setKey(null)}>{period === "day" && planBase !== base ? "Next day" : "Today"}</Button>
                     <button type="button" class="icon-btn" aria-label="Later" onClick={() => step(1)}>›</button>
                 </div>
             </div>
-            {period === "day" && (
+            {closed && <p class="plan-closed ink-2">Wound down.</p>}
+            {period === "day" && !closed && (
                 <div class="plan-ritual">
-                    <Button kind={current === base ? "primary" : "secondary"} disabled={today.value?.offline} onClick={() => openRitual("plan", current)}>
+                    <Button kind={current === planBase ? "primary" : "secondary"} disabled={today.value?.offline} onClick={() => openRitual("plan", current)}>
                         {current === base ? "Plan my day" : `Plan ${dayLabel(current)}`}
                     </Button>
                 </div>
             )}
             {error && <p class="banner">{error}</p>}
             {view && view.key === current && <PeriodView view={view} />}
-            {LANES.map((l) => <LaneView key={l.lane} lane={l.lane} title={l.title} into={current} />)}
+            {!closed && LANES.map((l) => <LaneView key={l.lane} lane={l.lane} title={l.title} into={current} />)}
         </div>
     );
 }
@@ -219,6 +236,7 @@ function LaneSheet({ task, into }: { task: OpenTask; into: string }) {
             {ref && <SheetAction glyph="arrow_forward" label="Somewhere else…" detail="▸" onClick={() => openSheet(<ForwardSheet task={task} />)} />}
             {ref && <SheetAction glyph="check" tone="moss" label="Done" onClick={() => markDone(task)} />}
             {ref && <SheetAction glyph="close" tone="berry" label="Drop…" onClick={() => openSheet(<DropSheet task={task} />)} />}
+            {ref && <SheetAction glyph="delete" tone="berry" label="Delete" onClick={() => deleteTask(task)} />}
             <SheetAction glyph="help" label="Why is this here?" onClick={() => openSheet(<ExplainSheet task={task} />)} />
         </>
     );

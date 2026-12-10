@@ -6,14 +6,15 @@ import type { Area } from "@triliumnext/caius/src/trilium/areas.js";
 import { CAIUS_EFFORTS, type CaiusEffort } from "@triliumnext/commons/src/lib/caius_openers.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
-import { CHAT_TITLES, chatOnScreen, closeRitual, minimizeRitual, pendingReply, publishActivity, resumed } from "../app-state.js";
+import { askEpoch, CHAT_TITLES, chatActivity, chatOnScreen, closeRitual, minimizeRitual, openRitual, pastChat, pendingReply, publishActivity, resumed, tab } from "../app-state.js";
 import { FateMenu } from "../components/FateMenu.js";
 import { useSwipeDown } from "../components/MiniChat.js";
 import { NestCards } from "../components/NestCards.js";
 import { addReminder } from "../components/sheets.js";
 import { displayText } from "../components/TaskRow.js";
-import { Button, Chip, closeSheet, haptic, Icon, openSheet, SheetAction, SheetTitle } from "../components/ui.js";
-import { activityLine, applyChunk, type AssistantTurn, type ChatApi, chatApi, type ChatKind, type ContentBlock, historyForServer, type LlmChatContent, NeedsServerUpdateError, opener, type RitualStep, stepHasBody, stepOf, type StoredMessage, StreamBrokenError, turnMessages, turnText, workingLine } from "../lib/chat.js";
+import { Button, Chip, closeSheet, haptic, Icon, type IconName, openSheet, SheetAction, SheetTitle } from "../components/ui.js";
+import { activityLine, workingLine, type WorkKind, type WorkStep, workSteps } from "../lib/activity.js";
+import { applyChunk, type AssistantTurn, type ChatApi, chatApi, type ChatKind, type ChatSummary, type ContentBlock, historyForServer, type LlmChatContent, NeedsServerUpdateError, opener, ritualDone, type RitualStep, stepHasBody, stepOf, type StoredMessage, StreamBrokenError, turnMessages, turnText } from "../lib/chat.js";
 import { afterStreamError, askedFate, type FollowedTurn, followTurn, pendingReplyAction, putBackInto, readStoredChats, resync, staleSendAction, storeChat, type SyncedChat, unansweredTail } from "../lib/chats.js";
 import { dayLabel } from "../lib/day.js";
 import { HttpError } from "../lib/http.js";
@@ -21,7 +22,7 @@ import { type ProseBlock, proseBlocks, type Span } from "../lib/prose.js";
 import { parseRemindMe, whenLabel } from "../lib/remind.js";
 import { type CandidateAnswer, type CandidateData, candidateDefault, chipLabel, type Choice, type ContextAnswer, type StepAnswers, type StepFate, stepPicks, stepReply, type UnmarkedData } from "../lib/replies.js";
 import { appVersion, shareText } from "../lib/share.js";
-import { appNow, connection, messageOf, refreshToday, revision, serverStatus, settings, snack } from "../lib/store.js";
+import { appNow, connection, messageOf, refreshToday, revision, serverStatus, settings, snack, today } from "../lib/store.js";
 import { chatTranscript } from "../lib/transcript.js";
 import { viewOf } from "../lib/views.js";
 import { ViewCard } from "./views/ViewCard.js";
@@ -105,6 +106,7 @@ export function Ask({ day }: { day: string | undefined }) {
                     <h1>Ask</h1>
                     <p class="ink-2">Caius · reads your Journal</p>
                 </div>
+                <button type="button" class="icon-btn" aria-label="Chat history" onClick={() => openSheet(<HistorySheet />)}><Icon name="history" /></button>
                 <button type="button" class="icon-btn" aria-label="Chat menu" onClick={() => openSheet(<ChatMenu chat={chat} />)}><Icon name="more_vert" /></button>
                 {chat.messages.length > 0 && <button type="button" class="icon-btn" aria-label="New conversation"
                     disabled={chat.state === "streaming" || chat.state === "starting"} onClick={chat.reset}><Icon name="edit_square" /></button>}
@@ -162,6 +164,9 @@ interface PendingAnswers {
 type ChatMessage = StoredMessage & { answers?: { picks: { what: string; choice: string }[]; rest: number; comment: string } };
 
 interface Chat {
+    kind: ChatKind;
+    /** A saved chat read back from the history: its cards are not live and nothing is sent. */
+    readOnly?: boolean;
     state: ChatState;
     messages: ChatMessage[];
     streaming: AssistantTurn | null;
@@ -187,7 +192,7 @@ interface Chat {
     shown: boolean;
 }
 
-/** The chat's menu: how hard Caius thinks from here on, and sending the conversation off for review. */
+/** The chat's menu: how hard Caius thinks from here on, the saved chats, and sending the conversation off for review. */
 function ChatMenu({ chat }: { chat: Chat }) {
     const [ effort, setEffort ] = useState(chat.effort);
     return (
@@ -202,11 +207,105 @@ function ChatMenu({ chat }: { chat: Chat }) {
                     }}>{e === "low" ? "Low" : e === "medium" ? "Medium" : "High"}</Chip>
                 ))}
             </div>
+            <SheetAction glyph="history" label="Chat history" detail="▸" onClick={() => openSheet(<HistorySheet />)} />
             <SheetAction glyph="open_in_new" label="Submit chat for feedback" onClick={() => {
                 closeSheet();
                 void chat.exportText().then((text) => shareText("Caius chat", text, "caius-chat.txt"));
             }} />
         </>
+    );
+}
+
+const HISTORY_GLYPHS: Record<ChatKind, string> = { plan: "today", winddown: "☾", ask: "forum" };
+
+/** The saved Caius chats, newest first; a tap opens one to read. */
+function HistorySheet() {
+    const [ chats, setChats ] = useState<ChatSummary[] | null>(null);
+    const [ error, setError ] = useState<string | null>(null);
+    useEffect(() => {
+        const conn = connection.value;
+        if (!conn) {
+            return;
+        }
+        chatApi(conn).list().then(setChats, (e) => setError(e instanceof NeedsServerUpdateError ? "Chat history needs the Caius server update." : messageOf(e)));
+    }, []);
+    return (
+        <>
+            <SheetTitle title="Chat history" />
+            {error && <p class="sheet-note">{error}</p>}
+            {!error && !chats && <p class="sheet-note">Reading the chats…</p>}
+            {chats?.length === 0 && <p class="sheet-note">No chats yet.</p>}
+            <div class="history-list">
+                {chats?.map((c) => (
+                    <button key={c.noteId} type="button" class="history-row" onClick={() => {
+                        closeSheet();
+                        pastChat.value = c;
+                    }}>
+                        <span class="sheet-action-glyph" aria-hidden="true"><HistoryGlyph kind={c.kind} /></span>
+                        <span class="history-text">
+                            <span class="history-title">{CHAT_TITLES[c.kind]} <span class="ink-2">· {dayLabel(c.date)}{c.running ? " · writing" : ""}</span></span>
+                            {c.preview && <span class="history-preview ink-2">{c.preview}</span>}
+                        </span>
+                    </button>
+                ))}
+            </div>
+        </>
+    );
+}
+
+function HistoryGlyph({ kind }: { kind: ChatKind }) {
+    const glyph = HISTORY_GLYPHS[kind];
+    return kind === "winddown" ? <>{glyph}</> : <Icon name={glyph as IconName} />;
+}
+
+/**
+ * A saved chat, read back as the server holds it. Its cards are not live. Continue reopens a ritual
+ * as the ritual, and today's Ask chat in Ask; an Ask chat from another day is for reading only.
+ */
+export function PastChat({ chat: summary }: { chat: ChatSummary }) {
+    const [ messages, setMessages ] = useState<StoredMessage[] | null>(null);
+    const [ error, setError ] = useState<string | null>(null);
+    useEffect(() => {
+        const conn = connection.value;
+        if (!conn) {
+            return;
+        }
+        resync(chatApi(conn), summary.noteId).then((synced) => setMessages(synced.messages), (e) => setError(messageOf(e)));
+    }, [ summary.noteId ]);
+    const close = () => {
+        pastChat.value = null;
+    };
+    const { kind, date, noteId } = summary;
+    const canContinue = kind === "ask" ? date === today.value?.key && !chatActivity.value.ask?.working : !today.value?.offline;
+    const resume = () => {
+        close();
+        if (kind === "ask") {
+            storeChat("ask", { noteId, kind, date, effort: settings.value.caiusEffort });
+            askEpoch.value++;
+            tab.value = "ask";
+        } else {
+            openRitual(kind, date, noteId);
+        }
+    };
+    const chat: Chat = {
+        kind, readOnly: true, state: error ? "failed" : messages ? "ready" : "starting", messages: messages ?? [], streaming: null, error,
+        draft: "", setDraft: () => undefined, report: () => undefined, pending: null, leaveOut: () => undefined,
+        start: async () => undefined, send: async () => undefined, reset: () => undefined,
+        effort: settings.value.caiusEffort, setEffort: () => undefined, exportText: async () => "", shown: true
+    };
+    return (
+        <div class={`chat-screen past-chat${kind === "ask" ? " ask" : ` ritual ritual-${kind}`}`}>
+            <header class="chat-head">
+                <div>
+                    <h1>{CHAT_TITLES[kind]}</h1>
+                    <p class="ink-2">{dayLabel(date)} · from the history</p>
+                </div>
+                <button type="button" class="icon-btn" aria-label="Chat history" onClick={() => openSheet(<HistorySheet />)}><Icon name="history" /></button>
+                <button type="button" class="icon-btn" aria-label="Close" onClick={close}><Icon name="close" /></button>
+            </header>
+            <Transcript chat={chat} />
+            {canContinue && <div class="past-chat-actions"><Button kind="primary" onClick={resume}>Continue this chat</Button></div>}
+        </div>
     );
 }
 
@@ -652,7 +751,7 @@ function useChat(kind: ChatKind, date: string, restore?: string): Chat {
         }
     };
 
-    return { state, messages, streaming, error, draft, setDraft, report, pending, leaveOut, start, send, reset, effort, setEffort: changeEffort, exportText, shown: chatOnScreen(slot) };
+    return { kind, state, messages, streaming, error, draft, setDraft, report, pending, leaveOut, start, send, reset, effort, setEffort: changeEffort, exportText, shown: chatOnScreen(slot) };
 }
 
 /** The abort reason of a reader dropped on resume, so the turn follows the server instead of ending. */
@@ -728,14 +827,52 @@ function Transcript({ chat }: { chat: Chat }) {
         <div class="transcript" ref={box} aria-live="polite">
             {chat.messages.map((m, i) => (
                 (i === 0 && m.role === "user") || m.type === "thinking" ? null
-                    : <Message key={m.id} message={m} chat={chat} live={i === lastStepIndex && chat.state === "ready"} notes={notesOf(i)} />
+                    : <Message key={m.id} message={m} chat={chat} live={i === lastStepIndex && chat.state === "ready" && !chat.readOnly} notes={notesOf(i)} />
             ))}
+            {streaming && !streamingText && <WorkTrail steps={workSteps(streaming).filter((step) => step.finished)} />}
             {streaming && (streamingText || streaming.notes?.length)
                 ? <AssistantBlocks blocks={streaming.blocks} chat={chat} live={false} pending
                     notes={notesFor(streaming.id, streaming.notes?.join("\n\n"))} working={streamingText ? undefined : working} />
                 : (chat.state === "starting" || streaming) && <p class="caius-thinking ink-2">{working}</p>}
             {chat.state === "failed" && chat.error && <p class="chat-error">{chat.error}</p>}
+            {chat.kind !== "ask" && !chat.readOnly && chat.state === "ready" && ritualDone(chat.kind, chat.messages) && <FinishCard kind={chat.kind} />}
             <div ref={end} />
+        </div>
+    );
+}
+
+const WORK_ICONS: Record<WorkKind, IconName> = {
+    read: "menu_book", calendar: "today", search: "search", write: "edit_square", move: "arrow_forward",
+    done: "check", delete: "delete", estimate: "schedule", add: "add"
+};
+
+/** What Caius has done so far this turn, one line a tool call; the call still running is the working line under it. */
+function WorkTrail({ steps }: { steps: WorkStep[] }) {
+    if (!steps.length) {
+        return null;
+    }
+    return (
+        <ul class="work-trail ink-2">
+            {steps.map((step) => (
+                <li key={step.id} class={step.failed ? "failed" : undefined}>
+                    <Icon name={WORK_ICONS[step.kind]} size={18} />
+                    <span>{step.label}{step.failed ? " (didn't work)" : ""}</span>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+/** Shown once the ritual has made its writes: the way out. The chat stays open for anything more until it is tapped. */
+function FinishCard({ kind }: { kind: "plan" | "winddown" }) {
+    return (
+        <div class="ritual-finish">
+            <p>{kind === "winddown" ? "The day is closed. Anything else, or call it a night?" : "The plan is written. Anything else?"}</p>
+            <Button kind="primary" class={kind === "winddown" ? "btn-dusk" : undefined} onClick={() => {
+                haptic("confirm");
+                closeRitual();
+                void refreshToday();
+            }}>{kind === "winddown" ? "Finish wind down" : "Finish planning"}</Button>
         </div>
     );
 }
@@ -1055,16 +1192,6 @@ function StepBody({ step, answers, update, disabled, chat }: { step: RitualStep;
                 <Candidates items={Array.isArray(d.candidates) ? d.candidates : []} answers={answers} update={update} disabled={disabled} />
                 <Unmarked items={Array.isArray(d.unmarked) ? d.unmarked : []} answers={answers} update={update} disabled={disabled} />
                 <NestCards items={Array.isArray(d.nests) ? d.nests : []} answers={answers} update={update} disabled={disabled} />
-            </>
-        );
-    }
-
-    if (kind === "winddown:next") {
-        return (
-            <>
-                {d.capacity?.sentence && <p class="step-note">{d.capacity.sentence}</p>}
-                {d.summary && <p class="step-note ink-2">{d.summary}</p>}
-                <Candidates items={Array.isArray(d.candidates) ? d.candidates : []} answers={answers} update={update} disabled={disabled} />
             </>
         );
     }

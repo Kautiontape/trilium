@@ -229,6 +229,7 @@ function register(app: express.Application) {
     asyncRoute(GET, "/etapi/caius/status", [auth.checkEtapiToken], caiusRoute.status, apiResultHandler);
     asyncRoute(GET, "/etapi/caius/nudge", [auth.checkEtapiToken], caiusRoute.nudge, apiResultHandler);
     asyncRoute(PST, "/etapi/caius/apply", [auth.checkEtapiToken], caiusRoute.apply, apiResultHandler);
+    route(GET, "/etapi/caius/chats", [auth.checkEtapiToken], caiusChatRoute.listChats, apiResultHandler);
     route(PST, "/etapi/special-notes/llm-chat", [auth.checkEtapiToken], caiusChatRoute.createChatNote, apiResultHandler);
     route(PUT, "/etapi/llm-chat/:noteId/content", [auth.checkEtapiToken], caiusChatRoute.saveChatContent, apiResultHandler);
     asyncRoute(PST, "/etapi/llm-chat/stream", [auth.checkEtapiToken, createCaiusChatRateLimiter()], caiusChatRoute.streamCaiusChat, null);

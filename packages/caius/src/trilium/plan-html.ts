@@ -560,6 +560,29 @@ function lift(html: string, root: HTMLElement, li: HTMLElement): string {
   return apply(html, [{ start, end, text: '' }]);
 }
 
+export type RemoveProblem = 'not_found' | 'prose_section' | 'suggested';
+
+/**
+ * `html` without the task `id` and its sub-items, whatever its state, for a line written by mistake
+ * or twice. An emptied list goes with it, as does an On deck heading or an Important block left
+ * with nothing in it. A Suggested item is refused: `takeSuggested` removes it with its dismissal.
+ */
+export function removeTask(html: string, id: string): { ok: true; html: string; text: string } | { ok: false; reason: RemoveProblem } {
+  const root = parse(html, { comment: true });
+  const li = findItem(root, id);
+  if (!li || !isTask(li)) return { ok: false, reason: 'not_found' };
+  if (inProseSection(root, li)) return { ok: false, reason: 'prose_section' };
+  if ('li' in suggestedLi(root, id)) return { ok: false, reason: 'suggested' };
+  const text = (descriptionOf(li)?.text ?? '').replace(/\s+/g, ' ').trim();
+  const list = li.parentNode as HTMLElement;
+  const aside = list.parentNode;
+  const only = elements(list).filter((c) => c.tagName === 'LI').length === 1;
+  if (only && aside instanceof HTMLElement && isCriticalAside(aside) && elements(aside).length === 1) {
+    return { ok: true, html: apply(html, [{ start: aside.range[0], end: aside.range[1], text: '' }]), text };
+  }
+  return { ok: true, html: lift(html, root, li), text };
+}
+
 export type StateAction = 'done' | 'start' | 'drop';
 export type StateProblem = 'not_found' | 'not_live' | 'already_done' | 'already_doing' | 'already_cancelled';
 

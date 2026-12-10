@@ -313,6 +313,11 @@ export function defaultCaptureTarget(data: TodayData, now = appNow()): CaptureTa
     return { kind: "onDeck", date: woundDown || pastWork ? nextWorkdayKey(data.key) : data.key };
 }
 
+/** The day Plan my day is about unless he picks one: today, or the next workday once today is wound down. */
+export function planDayKey(data: Pick<TodayData, "key" | "nudge">) {
+    return data.nudge?.state === "wound_down" ? nextWorkdayKey(data.key) : data.key;
+}
+
 function localKey(date: Date) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }

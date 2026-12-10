@@ -58,7 +58,7 @@ describe("caius tools", () => {
         const defs = new Map([...caiusTools]);
         expect([...defs.keys()]).toEqual([
             "caius_plan", "caius_open", "caius_explain", "caius_context", "caius_inputs", "caius_add",
-            "caius_accept", "caius_dismiss", "caius_set_state", "caius_set_area", "caius_place", "caius_set_estimate", "caius_reword", "caius_show", "caius_forward", "caius_assign_ids", "caius_meetings", "caius_context_add", "caius_context_keep", "caius_brief_write", "caius_skip_catchup", "caius_start_day", "caius_finished", "caius_winddown", "caius_planday", "caius_plan_apply", "caius_winddown_apply", "caius_header"
+            "caius_accept", "caius_dismiss", "caius_remove", "caius_set_state", "caius_set_area", "caius_place", "caius_set_estimate", "caius_reword", "caius_show", "caius_forward", "caius_assign_ids", "caius_meetings", "caius_context_add", "caius_context_keep", "caius_brief_write", "caius_skip_catchup", "caius_start_day", "caius_finished", "caius_winddown", "caius_planday", "caius_plan_apply", "caius_winddown_apply", "caius_header"
         ]);
         for (const [name, def] of defs) {
             expect(def.async).toBe(true);
@@ -91,6 +91,26 @@ describe("caius tools", () => {
         expect(current.noteId).toBe(noteIds.week);
 
         expect(await call("caius_plan", { period: "day", date: "2031-W19" })).toHaveProperty("error");
+    });
+
+    it("caius_remove deletes a line for good, and refuses a Suggested item", async () => {
+        const added = await call("caius_add", { items: [{ date: TODAY, section: "Work", text: "Typed twice" }] });
+        const listItemId = added.results[0].listItemId as string;
+        expect(becca.getNoteOrThrow(noteIds.today).getContent()).toContain("Typed twice");
+
+        const dry = await call("caius_remove", { items: [{ noteId: noteIds.today, listItemId }], dryRun: true });
+        expect(dry.results[0]).toMatchObject({ status: "removed", dryRun: true });
+        expect(becca.getNoteOrThrow(noteIds.today).getContent()).toContain("Typed twice");
+
+        const removed = await call("caius_remove", { items: [{ noteId: noteIds.today, listItemId }] });
+        expect(removed.results[0]).toMatchObject({ status: "removed", detail: "Typed twice" });
+        expect(removed.blobIds[noteIds.today]).toBe(becca.getNoteOrThrow(noteIds.today).blobId);
+        const content = becca.getNoteOrThrow(noteIds.today).getContent();
+        expect(content).not.toContain("Typed twice");
+        expect(content).toContain("Today thing");
+
+        expect((await call("caius_remove", { items: [{ noteId: noteIds.today, listItemId }] })).results[0]).toMatchObject({ status: "skipped", reason: "not_found" });
+        expect((await call("caius_remove", { items: [{ noteId: noteIds.today, listItemId: "s1" }] })).results[0]).toMatchObject({ status: "skipped", reason: "suggested" });
     });
 
     it("caius_open lists lanes with ids and days late, and filters", async () => {

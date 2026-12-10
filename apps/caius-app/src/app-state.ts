@@ -1,6 +1,6 @@
 import { effect, signal } from "@preact/signals";
 
-import type { ChatKind } from "./lib/chat.js";
+import type { ChatKind, ChatSummary } from "./lib/chat.js";
 import { type ChatSlot, type PendingReply, storeChat } from "./lib/chats.js";
 
 /** Where the app is: one of the four bottom-bar destinations, with a ritual or Settings over it. */
@@ -13,6 +13,10 @@ export const tab = signal<Tab>("today");
  */
 export const ritual = signal<{ kind: "plan" | "winddown"; date: string; noteId?: string; minimized?: boolean } | null>(null);
 export const settingsOpen = signal(false);
+/** A saved chat being read back from the history, full screen over the tabs. */
+export const pastChat = signal<ChatSummary | null>(null);
+/** Bumped to make Ask open the chat stored for it, when a chat from the history is continued there. */
+export const askEpoch = signal(0);
 /** True from Connect until the notifications question is answered, so first run stays on its screens. */
 export const onboarding = signal(false);
 /** Set from Quick add's FAB, the app shortcut and the notification; App opens the sheet. */
@@ -112,7 +116,7 @@ export function publishActivity(slot: ChatSlot, next: Omit<ChatActivity, "title"
 
 /** Whether the chat in `slot` is on screen: the ritual not minimized, or the Ask tab with nothing over it. */
 export function chatOnScreen(slot: ChatSlot) {
-    if (settingsOpen.value) {
+    if (settingsOpen.value || pastChat.value) {
         return false;
     }
     const ritualShown = !!ritual.value && !ritual.value.minimized;

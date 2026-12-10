@@ -1,7 +1,7 @@
 import { readFileSync } from "fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { activityLine, applyChunk, type AssistantTurn, type ChatChunk, chatApi, type ContentBlock, firstLine, historyForServer, latestLine, NeedsServerUpdateError, NoTurnError, sseParser, TooManyTurnsError, type StoredMessage, stepOf, turnText, TurnRunningError, turnMessages, workingLine } from "./chat.js";
+import { applyChunk, type AssistantTurn, type ChatChunk, chatApi, historyForServer, NeedsServerUpdateError, NoTurnError, ritualDone, sseParser, type StoredMessage, stepOf, TooManyTurnsError, turnMessages, TurnRunningError, turnText } from "./chat.js";
 import { HttpError, request } from "./http.js";
 import { afterStreamError } from "./chats.js";
 import { messageOf } from "./store.js";
@@ -137,6 +137,16 @@ describe("the turn routes", () => {
         await expect(api.turnState("n1")).rejects.toBeInstanceOf(HttpError);
     });
 
+    it("lists the saved chats, and tells an older server", async () => {
+        const chats = [ { noteId: "n1", kind: "winddown", date: "2026-11-04", preview: "Good Wednesday.", messages: 3, modified: "2026-11-04 21:10:00.000Z", running: false } ];
+        vi.mocked(request).mockReset();
+        vi.mocked(request).mockResolvedValueOnce({ status: 200, text: JSON.stringify({ chats }) }).mockResolvedValueOnce({ status: 404, text: "" });
+
+        await expect(api.list(10)).resolves.toEqual(chats);
+        expect(vi.mocked(request).mock.calls[0][0]).toMatchObject({ method: "GET", url: "https://caius.example/etapi/caius/chats?limit=10" });
+        await expect(api.list()).rejects.toBeInstanceOf(NeedsServerUpdateError);
+    });
+
     it("reattaches from a chunk index, and tells no turn from an older server", async () => {
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(sse(": hb\n\ndata: {\"type\":\"text\",\"content\":\"a\"}\n\ndata: {\"type\":\"done\"}\n\n"))
@@ -153,45 +163,31 @@ describe("the turn routes", () => {
     });
 });
 
-describe("latestLine and firstLine", () => {
-    it("pick the last and first non-blank line, stripped of markdown", () => {
-        const text = "\n# Plan for **today**\n\n> *quoted* note\n- _first_ bullet\n2. last step\n  \n";
-        expect(firstLine(text)).toBe("Plan for today");
-        expect(latestLine(text)).toBe("last step");
-        expect(latestLine("a\n* b")).toBe("b");
-        expect(firstLine("   \n\n")).toBe("");
-        expect(latestLine("")).toBe("");
+describe("ritualDone", () => {
+    const call = (id: string, toolName: string, result: object, isError = false): StoredMessage => ({
+        id, role: "assistant", createdAt: "", content: [ { type: "tool_call", toolCall: { id, toolName, input: {}, result: JSON.stringify(result), isError } }, { type: "text", content: "Done." } ]
+    });
+    const opener: StoredMessage = { id: "u", role: "user", content: "Wind down 2026-11-04", createdAt: "" };
+
+    it("is done once the wind-down closed the day, and not after a check, a failure or a day left open", () => {
+        expect(ritualDone("winddown", [ opener ])).toBe(false);
+        expect(ritualDone("winddown", [ opener, call("a", "caius_winddown", { step: "open", data: {} }) ])).toBe(false);
+        expect(ritualDone("winddown", [ opener, call("a", "mcp__trilium__caius_winddown_apply", { say: "Closed.", closed: true, next: null }) ])).toBe(true);
+        expect(ritualDone("winddown", [ opener, call("a", "caius_winddown_apply", { say: "Closed.", next: null }) ])).toBe(true);
+        expect(ritualDone("winddown", [ opener, call("a", "caius_winddown_apply", { say: "Which export?", closed: false, next: null }) ])).toBe(false);
+        expect(ritualDone("winddown", [ opener, call("a", "caius_winddown_apply", { written: [], next: "check", check: [] }) ])).toBe(false);
+        expect(ritualDone("winddown", [ opener, call("a", "caius_winddown_apply", { error: "bad_request" }, true) ])).toBe(false);
+        // A check after the day closed wrote nothing, so the day stays closed.
+        expect(ritualDone("winddown", [ opener, call("a", "caius_winddown_apply", { closed: true, next: null }), call("b", "caius_winddown_apply", { next: "check" }) ])).toBe(true);
     });
 
-    it("clip to 120 characters with an ellipsis", () => {
-        const long = "x".repeat(300);
-        expect(firstLine(long)).toBe(`${"x".repeat(119)}…`);
-        expect(firstLine("y".repeat(120))).toBe("y".repeat(120));
-    });
-});
-
-describe("activityLine", () => {
-    const tool: ContentBlock = { type: "tool_call", toolCall: { id: "c1", toolName: "caius_plan", input: {} } };
-    const reply = (id: string, content: StoredMessage["content"], type?: StoredMessage["type"]): StoredMessage => ({ id, role: "assistant", content, createdAt: "", ...(type ? { type } : {}) });
-
-    it("shows the streaming text's last line while Caius works, else the transcript's working line", () => {
-        const turn: AssistantTurn = { id: "t", blocks: [ { type: "text", content: "Here is the plan.\n\n- **Ship** the fix" } ], done: false };
-        expect(activityLine(true, turn, [], null)).toBe("Ship the fix");
-        expect(activityLine(true, null, [], null)).toBe("Caius is reading the Journal…");
-        expect(activityLine(true, { id: "t", blocks: [ tool ], done: false }, [], null)).toBe("Caius is writing…");
-        expect(workingLine({ id: "t", blocks: [ tool ], done: false })).toBe("Caius is writing…");
-        expect(workingLine(null)).toBe("Caius is reading the Journal…");
-    });
-
-    it("shows the last reply's first line once Caius is done, or the error, and nothing before a reply", () => {
-        const messages = [
-            { id: "u", role: "user" as const, content: "Plan my day", createdAt: "" },
-            reply("a", [ { type: "text", content: "\n## Three things today\nThen more." } ]),
-            reply("n", "Weighing the calendar", "thinking")
-        ];
-        expect(activityLine(false, null, messages, null)).toBe("Three things today");
-        expect(activityLine(false, null, [ ...messages, reply("e", "The server went away.", "error") ], null)).toBe("The server went away.");
-        expect(activityLine(false, null, messages, "Not connected.\nTry again.")).toBe("Not connected.");
-        expect(activityLine(false, null, messages.slice(0, 1), null)).toBeNull();
+    it("waits for the plan when a morning Review hands on to Plan my day, and never ends Ask", () => {
+        const review = call("a", "caius_winddown_apply", { closed: true, next: "planday", planday: {} });
+        expect(ritualDone("winddown", [ opener, review ])).toBe(false);
+        expect(ritualDone("winddown", [ opener, review, call("b", "caius_plan_apply", { say: "Planned." }) ])).toBe(true);
+        expect(ritualDone("plan", [ opener, call("b", "caius_plan_apply", { say: "Planned." }) ])).toBe(true);
+        // Plan my day's catch-up Review closes an older day on the way; the plan is still to write.
+        expect(ritualDone("plan", [ opener, call("a", "caius_winddown_apply", { closed: true, next: null }) ])).toBe(false);
+        expect(ritualDone("ask", [ opener, call("b", "caius_plan_apply", { say: "Planned." }) ])).toBe(false);
     });
 });

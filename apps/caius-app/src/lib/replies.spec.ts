@@ -15,13 +15,13 @@ function recordedSteps() {
 }
 
 describe("stepReply", () => {
-    it("names every leftover and every candidate with its fate when nothing was tapped", () => {
+    it("names every leftover with its fate when nothing was tapped, and leaves the next workday's candidates unsaid", () => {
         const steps = recordedSteps();
         const reply = steps.flatMap((step) => stepReply(step, {})).join(" ");
         const open = steps.find((s) => s.step === "open");
         const next = steps.find((s) => s.step === "next");
         const items = (open?.data.items ?? []) as { text: string }[];
-        const candidates = (next?.data.candidates ?? []) as { text: string; kind: string; sourceLabel: string }[];
+        const candidates = (next?.data.candidates ?? []) as { because: string }[];
         expect(items.length).toBeGreaterThan(0);
         expect(candidates.length).toBeGreaterThan(0);
 
@@ -30,8 +30,10 @@ describe("stepReply", () => {
         }
         expect(reply).toContain(`"Ship the phone API report" goes on Thu 5 Nov's list`);
         expect(reply).toContain(`"Fix the plan tab refresh" goes to Thu 5 Nov's On deck`);
+        expect(next && stepReply(next, { candidates: { 0: "take" } })).toEqual([]);
+        expect(next && stepPicks(next, { candidates: { 0: "take" } })).toEqual({ picks: [], total: 0 });
         for (const candidate of candidates) {
-            expect(reply).toContain(`"${candidate.text}": not taken, ${candidate.kind === "week" ? `stays on ${candidate.sourceLabel}` : "goes to Suggested"}`);
+            expect(reply).not.toContain(candidate.because);
         }
         expect(reply).toContain(`"Phone alpha week" stays as it is (until Sat 7 Nov); nothing to add for Thu 5 Nov.`);
         expect(reply.toLowerCase()).not.toContain("looks right");
@@ -41,13 +43,8 @@ describe("stepReply", () => {
     it("puts his taps in place of the defaults and keeps every other item explicit", () => {
         const steps = recordedSteps();
         const open = steps.find((s) => s.step === "open");
-        const next = steps.find((s) => s.step === "next");
-        const reply = [
-            ...(open ? stepReply(open, { fates: { 0: { kind: "done" }, 1: { kind: "day", label: "Thu 5 Nov", onDeck: false }, 2: { kind: "drop", reason: "Sam has it" } } }) : []),
-            ...(next ? stepReply(next, { candidates: { 0: "take" } }) : [])
-        ].join(" ");
+        const reply = (open ? stepReply(open, { fates: { 0: { kind: "done" }, 1: { kind: "day", label: "Thu 5 Nov", onDeck: false }, 2: { kind: "drop", reason: "Sam has it" } } }) : []).join(" ");
         expect(reply).toMatch(/^Leftovers: "[^"]+" is done; "[^"]+" goes on Thu 5 Nov's list; "[^"]+" drop it: Sam has it; /);
-        expect(reply).toContain(`"${((next?.data.candidates ?? []) as { text: string }[])[0]?.text}": take it`);
     });
 
     it("words Plan my day's On deck, candidates and unmarked tasks, and the catch-up only once picked", () => {

@@ -39,6 +39,7 @@ import {
     meetingLines,
     readJiraProjects,
     readRhythm,
+    removeTasks,
     type NoteStore,
     openTasks,
     type OpenTask,
@@ -95,6 +96,7 @@ import {
     type PlanDayInput,
     type PlanInput,
     type PlaceInput,
+    type RemoveInput,
     type RewordInput,
     type SetAreaInput,
     type SetEstimateInput,
@@ -545,6 +547,11 @@ export function createCaiusService(
 
         dismiss: ({ items, dryRun, html }: DismissInput) => withCaiusLock("caius_dismiss", async () => withBlobIds(
             (await unlessStale(items, (fresh) => dismissTasks(store, fresh, { dryRun }))).map((r) => presentResult(r, html))
+        )),
+
+        /** Deletes tasks from their notes with their sub-items, leaving no cancelled line behind. */
+        remove: ({ items, dryRun, html }: RemoveInput) => withCaiusLock("caius_remove", async () => withBlobIds(
+            (await unlessStale(items, (fresh) => removeTasks(store, fresh, { dryRun }))).map((r) => presentResult(r, html))
         )),
 
         setState: ({ items, dryRun, html }: SetStateInput) => withCaiusLock("caius_set_state", async () => withBlobIds(

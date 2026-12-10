@@ -8,14 +8,19 @@ import arrowupwardSvg from "@material-symbols/svg-300/rounded/arrow_upward.svg?r
 import calendarviewweekSvg from "@material-symbols/svg-300/rounded/calendar_view_week.svg?raw";
 import checkSvg from "@material-symbols/svg-300/rounded/check.svg?raw";
 import closeSvg from "@material-symbols/svg-300/rounded/close.svg?raw";
+import deleteSvg from "@material-symbols/svg-300/rounded/delete.svg?raw";
 import editsquareSvg from "@material-symbols/svg-300/rounded/edit_square.svg?raw";
 import forumSvg from "@material-symbols/svg-300/rounded/forum.svg?raw";
 import helpSvg from "@material-symbols/svg-300/rounded/help.svg?raw";
+import historySvg from "@material-symbols/svg-300/rounded/history.svg?raw";
 import keyboardarrowdownSvg from "@material-symbols/svg-300/rounded/keyboard_arrow_down.svg?raw";
+import menubookSvg from "@material-symbols/svg-300/rounded/menu_book.svg?raw";
 import morevertSvg from "@material-symbols/svg-300/rounded/more_vert.svg?raw";
 import notificationsSvg from "@material-symbols/svg-300/rounded/notifications.svg?raw";
 import openinnewSvg from "@material-symbols/svg-300/rounded/open_in_new.svg?raw";
 import refreshSvg from "@material-symbols/svg-300/rounded/refresh.svg?raw";
+import scheduleSvg from "@material-symbols/svg-300/rounded/schedule.svg?raw";
+import searchSvg from "@material-symbols/svg-300/rounded/search.svg?raw";
 import settingsSvg from "@material-symbols/svg-300/rounded/settings.svg?raw";
 import todaySvg from "@material-symbols/svg-300/rounded/today.svg?raw";
 import { signal } from "@preact/signals";
@@ -102,14 +107,19 @@ const ICONS = {
     calendar_view_week: calendarviewweekSvg,
     check: checkSvg,
     close: closeSvg,
+    delete: deleteSvg,
     edit_square: editsquareSvg,
     forum: forumSvg,
     help: helpSvg,
+    history: historySvg,
     keyboard_arrow_down: keyboardarrowdownSvg,
+    menu_book: menubookSvg,
     more_vert: morevertSvg,
     notifications: notificationsSvg,
     open_in_new: openinnewSvg,
     refresh: refreshSvg,
+    schedule: scheduleSvg,
+    search: searchSvg,
     settings: settingsSvg,
     today: todaySvg,
 };

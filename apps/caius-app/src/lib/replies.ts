@@ -196,8 +196,6 @@ export function stepReply(step: { ritual: "plan" | "winddown"; step: string; dat
             return [ itemsReply("Leftovers", fate(d.items ?? [])) ].filter(Boolean);
         case "plan:inputs":
             return [ itemsReply("On deck", fate(d.onDeck ?? [])), candidates(d.candidates ?? []), ...unmarked(), nestsReply(d.nests ?? [], answers.nests) ].filter(Boolean);
-        case "winddown:next":
-            return [ candidates(d.candidates ?? []) ].filter(Boolean);
         case "winddown:context":
             return [ contextReply(d.context ?? [], (d.context ?? []).map((_, i) => answers.context?.[i] ?? null), d.keepDateLabel) ];
         default:
@@ -278,8 +276,6 @@ export function stepPicks(step: { ritual: "plan" | "winddown"; step: string; dat
             return { picks: fates(d.items ?? []), total: (d.items ?? []).length };
         case "plan:inputs":
             return { picks: [ ...fates(d.onDeck ?? []), ...candidates(d.candidates ?? []), ...unmarked(d.unmarked ?? []), ...nests(d.nests ?? []) ], total: (d.onDeck ?? []).length + (d.candidates ?? []).length + (d.unmarked ?? []).length + (d.nests ?? []).length };
-        case "winddown:next":
-            return { picks: candidates(d.candidates ?? []), total: (d.candidates ?? []).length };
         case "winddown:context": {
             const lines = d.context ?? [];
             const picks = lines.flatMap((line, i) => {

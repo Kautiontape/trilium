@@ -1,5 +1,7 @@
 import {
+    type CaiusConversation,
     caiusConversationOfMessages,
+    caiusOpenerOf,
     type CaiusStoredMessage,
     isCaiusEffort,
     type LlmChatContent,
@@ -94,6 +96,28 @@ export default {
         streamTurn(turn, typeof from === "string" && /^\d+$/.test(from) ? Number(from) : 0, res);
     },
 
+    /**
+     * `GET /etapi/caius/chats?limit=N`: the Caius conversations among the chat notes, the one changed
+     * last first, each with the kind and day its opener names. A chat no reply was saved to is left out.
+     */
+    listChats: (req: Request) => {
+        const asked = Number(req.query.limit);
+        const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, MAX_LISTED_CHATS) : DEFAULT_LISTED_CHATS;
+        const chats: CaiusChatSummary[] = [];
+        for (const { noteId, dateModified } of specialNotesService.getRecentLlmChats(SCANNED_CHATS)) {
+            const note = phoneChatNoteOf(noteId);
+            const summary = note && chatSummaryOf(parsedContent(note.getContent()));
+            if (!summary) {
+                continue;
+            }
+            chats.push({ noteId, ...summary, modified: dateModified ?? "", running: turnOf(noteId)?.running ?? false });
+            if (chats.length >= limit) {
+                break;
+            }
+        }
+        return { chats };
+    },
+
     /** `POST /etapi/special-notes/llm-chat`: a new chat note, where the sidebar puts its own. */
     createChatNote: () => {
         const note = specialNotesService.createLlmChat();
@@ -120,6 +144,49 @@ export default {
         return undefined;
     }
 };
+
+const DEFAULT_LISTED_CHATS = 30;
+const MAX_LISTED_CHATS = 100;
+/** How many of the latest chat notes `listChats` reads to find the Caius conversations among them. */
+const SCANNED_CHATS = 300;
+
+/** A Caius conversation as `listChats` answers it. */
+export interface CaiusChatSummary {
+    noteId: string;
+    kind: CaiusConversation;
+    /** The day the opener names, `YYYY-MM-DD`. */
+    date: string;
+    /** The first thing he said after the opener, or Caius's first words when he said nothing. */
+    preview: string;
+    /** The messages after the opener, Caius's notes and errors left out. */
+    messages: number;
+    modified: string;
+    running: boolean;
+}
+
+/**
+ * The kind, day, preview and message count of a saved chat, or null when no Caius opener starts it
+ * or nothing follows the opener.
+ */
+export function chatSummaryOf(content: unknown): Pick<CaiusChatSummary, "kind" | "date" | "preview" | "messages"> | null {
+    if (!isChatContent(content)) {
+        return null;
+    }
+    const [ first, ...rest ] = content.messages;
+    const opener = first?.role === "user" && typeof first.content === "string" ? caiusOpenerOf(first.content) : null;
+    const said = rest.filter((message) => message.role !== "system" && message.type !== "thinking" && message.type !== "error");
+    if (!opener || !said.length) {
+        return null;
+    }
+    const lead = said.find((message) => message.role === "user") ?? said[0];
+    const words = typeof lead.content === "string"
+        ? lead.content
+        : lead.content.map((block) => block.type === "text" ? block.content : "").join("");
+    const line = words.split("\n").map((part) => part.trim()).find(Boolean) ?? "";
+    return { ...opener, preview: line.length > PREVIEW_LENGTH ? `${line.slice(0, PREVIEW_LENGTH - 1)}…` : line, messages: said.length };
+}
+
+const PREVIEW_LENGTH = 120;
 
 /** What the registry saves a turn as: the reply's message id, and the messages before the reply. */
 export interface CaiusTurnRequest {

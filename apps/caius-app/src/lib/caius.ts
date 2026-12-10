@@ -65,6 +65,10 @@ export function caiusApi(conn: Connection) {
         /** Replaces tasks' words, keeping their ids, states, markers and links the new words don't drop. */
         reword: (items: (TaskRef & { text: string })[]) => etapiPost<WriteResult>("caius/apply", { rewords: items }),
         dismiss: (items: TaskRef[]) => tool<WriteResult>("caius_dismiss", { items }),
+        /** Takes lines out of their note for good, sub-items with them. */
+        remove: (items: TaskRef[]) => tool<WriteResult>("caius_remove", { items }),
+        /** Sets live tasks' estimates, in whole minutes from 5 to 600. */
+        setEstimate: (items: (TaskRef & { minutes: number })[]) => tool<WriteResult>("caius_set_estimate", { items }),
         context: (date: string) => tool<{ date: string; context: ContextLine[] }>("caius_context", { date }),
         skipCatchup: (date: string) => tool<unknown>("caius_skip_catchup", { date }),
         /** Plan my day's catch-up step: read only. Also carries the standing note, for the Rhythm. */
@@ -198,6 +202,6 @@ export function writeProblem(result: WriteResult): string | null {
     if (result.error) {
         return String(result.error);
     }
-    const bad = result.results?.find((r) => r.status && !/^(updated|added|moved|accepted|dismissed|unchanged)$/.test(r.status));
+    const bad = result.results?.find((r) => r.status && !/^(updated|added|moved|accepted|dismissed|removed|unchanged)$/.test(r.status));
     return bad ? (bad.detail ?? bad.reason ?? bad.status ?? null) : null;
 }

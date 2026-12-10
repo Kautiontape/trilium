@@ -270,6 +270,41 @@ describe("Caius phone token routes", () => {
         });
     });
 
+    describe("chat list", () => {
+        it("lists the Caius conversations with a reply, newest first, and 401 without a token", async () => {
+            const save = (noteId: string, messages: object[]) =>
+                supertest(app).put(`/etapi/llm-chat/${noteId}/content`).set("Authorization", token).send({ version: 1, messages }).expect(204);
+            const at = "2026-11-04T09:00:00.000Z";
+            const winddown = await newChatNote();
+            await save(winddown, [
+                USER,
+                { id: "n1", role: "assistant", type: "thinking", content: "Reading the day.", createdAt: at },
+                { id: "a1", role: "assistant", content: [ { type: "text", content: "Good Wednesday.\n\nThe rest is below." } ], createdAt: at }
+            ]);
+            const ask = await newChatNote();
+            await save(ask, [
+                { id: "u0", role: "user", content: "Ask 2026-11-05", createdAt: at },
+                { id: "u1", role: "user", content: "What's left today?", createdAt: at },
+                { id: "a1", role: "assistant", content: [ { type: "text", content: "Two things." } ], createdAt: at }
+            ]);
+            const openerOnly = await newChatNote();
+            await save(openerOnly, [ { id: "u0", role: "user", content: "Plan my day 2026-11-05", createdAt: at } ]);
+            const other = await newChatNote();
+            await save(other, [ { id: "u0", role: "user", content: "Summarize my notes", createdAt: at }, { id: "a1", role: "assistant", content: "Sure.", createdAt: at } ]);
+
+            const res = await supertest(app).get("/etapi/caius/chats").set("Authorization", token).expect(200);
+            const mine = (res.body.chats as { noteId: string }[]).filter((c) => [ winddown, ask, openerOnly, other ].includes(c.noteId));
+            expect(mine).toEqual([
+                { noteId: ask, kind: "ask", date: "2026-11-05", preview: "What's left today?", messages: 2, modified: expect.any(String), running: false },
+                { noteId: winddown, kind: "winddown", date: "2026-11-04", preview: "Good Wednesday.", messages: 1, modified: expect.any(String), running: false }
+            ]);
+
+            const one = await supertest(app).get("/etapi/caius/chats?limit=1").set("Authorization", token).expect(200);
+            expect(one.body.chats).toHaveLength(1);
+            await supertest(app).get("/etapi/caius/chats").expect(401);
+        });
+    });
+
     describe("chat stream", () => {
         let chatNoteId: string;
 

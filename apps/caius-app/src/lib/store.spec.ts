@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CaiusApi, PlanView } from "./caius.js";
-import { connection, held, holdReword, holdWrite, refreshToday, rewording, serverStatus, today } from "./store.js";
+import { connection, held, holdReword, holdWrite, planDayKey, refreshToday, rewording, serverStatus, today } from "./store.js";
 
 const h = vi.hoisted(() => ({ fake: {} as Record<string, unknown> }));
 
@@ -101,5 +101,14 @@ describe("held writes", () => {
         expect(rewording.value[key]).toBe("Y");
         await vi.advanceTimersByTimeAsync(4000);
         expect(rewording.value[key]).toBeUndefined();
+    });
+});
+
+describe("planDayKey", () => {
+    it("is today until today is wound down, then the next workday", () => {
+        expect(planDayKey({ key: "2026-12-09", nudge: null })).toBe("2026-12-09");
+        expect(planDayKey({ key: "2026-12-09", nudge: { state: "planned" } as never })).toBe("2026-12-09");
+        expect(planDayKey({ key: "2026-12-09", nudge: { state: "wound_down" } as never })).toBe("2026-12-10");
+        expect(planDayKey({ key: "2026-12-11", nudge: { state: "wound_down" } as never })).toBe("2026-12-14");
     });
 });
