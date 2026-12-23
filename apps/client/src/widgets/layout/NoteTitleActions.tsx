@@ -9,32 +9,68 @@ import froca from "../../services/froca";
 import { t } from "../../services/i18n";
 import server from "../../services/server";
 import { checkFullHeight, getExtendedWidgetType } from "../NoteDetail";
-import { PromotedAttributesContent, usePromotedAttributeData } from "../PromotedAttributes";
+import { usePromotedAttributeData } from "../promoted_attribute_cells";
 import Collapsible, { ExternallyControlledCollapsible } from "../react/Collapsible";
-import { useNoteContext, useNoteLabel, useNoteProperty, useTriliumEvent, useTriliumOptionBool } from "../react/hooks";
+import { useTriliumEvent } from "../react/hooks/events";
+import { useNoteLabel, useNoteProperty } from "../react/hooks/note";
+import { useTriliumOption, useTriliumOptionBool } from "../react/hooks/options";
+import { useNoteContext } from "../react/hooks/note_context";
+import { WithLazyModule } from "../react/LazyComponent";
 import { NewNoteLink } from "../react/NoteLink";
-import SearchDefinition from "../search/SearchDefinition";
-import CaiusNudgeBar from "./CaiusNudgeBar";
-import JournalNavigation from "./JournalNavigation";
-import NoteTypeSwitcher from "./NoteTypeSwitcher";
 import PinnedAttachments from "./PinnedAttachments";
+
+const loadSearchDefinition = () => import("../search/SearchDefinition");
+const loadNoteTypeSwitcher = () => import("./NoteTypeSwitcher");
+const loadPromotedAttributes = () => import("../PromotedAttributes");
+const loadJournalNavigation = () => import("./JournalNavigation");
+const loadCaiusNudgeBar = () => import("./CaiusNudgeBar");
 
 export default function NoteTitleActions() {
     const { note, ntxId, componentId, noteContext, viewScope } = useNoteContext();
     const noteType = useNoteProperty(note, "type");
+    const { isDayNote, isPeriodNote } = useJournalPeriod(note);
     const isDefaultView = !viewScope?.viewMode || viewScope.viewMode === "default";
+    const [ noteTitleStyle ] = useTriliumOption("noteTitleStyle");
 
     return (
         <div className="title-actions">
             <PromotedAttributes note={note} componentId={componentId} noteContext={noteContext} />
             {noteType === "search" && <SearchProperties note={note} ntxId={ntxId} />}
-            <JournalNavigation note={note} />
-            <CaiusNudgeBar note={note} />
+            {isPeriodNote && (
+                <WithLazyModule load={loadJournalNavigation}>
+                    {({ default: JournalNavigation }) => <JournalNavigation note={note} />}
+                </WithLazyModule>
+            )}
+            {isDayNote && (
+                <WithLazyModule load={loadCaiusNudgeBar}>
+                    {({ default: CaiusNudgeBar }) => <CaiusNudgeBar note={note} />}
+                </WithLazyModule>
+            )}
             {isDefaultView && note && <PinnedAttachments note={note} />}
             <EditedNotes />
-            {isDefaultView && <NoteTypeSwitcher note={note} />}
+            {isDefaultView && noteTitleStyle !== "compact" && noteType === "text" && (
+                <WithLazyModule load={loadNoteTypeSwitcher}>
+                    {({ default: NoteTypeSwitcher }) => <NoteTypeSwitcher note={note} />}
+                </WithLazyModule>
+            )}
         </div>
     );
+}
+
+/**
+ * Whether `note` is the Journal note of a day, or of any period. The journal navigation and Caius's
+ * bar show on these alone, so their modules load with the first such note.
+ */
+function useJournalPeriod(note: FNote | null | undefined) {
+    const [ dateNote ] = useNoteLabel(note, "dateNote");
+    const [ weekNote ] = useNoteLabel(note, "weekNote");
+    const [ monthNote ] = useNoteLabel(note, "monthNote");
+    const [ quarterNote ] = useNoteLabel(note, "quarterNote");
+    const [ yearNote ] = useNoteLabel(note, "yearNote");
+    return {
+        isDayNote: !!dateNote,
+        isPeriodNote: !!(dateNote || weekNote || monthNote || quarterNote || yearNote)
+    };
 }
 
 function SearchProperties({ note, ntxId }: { note: FNote | null | undefined, ntxId: string | null | undefined }) {
@@ -43,7 +79,9 @@ function SearchProperties({ note, ntxId }: { note: FNote | null | undefined, ntx
             title={t("search_definition.search_parameters")}
             initiallyExpanded={note.isInHiddenSubtree()} // not saved searches
         >
-            <SearchDefinition note={note} ntxId={ntxId} />
+            <WithLazyModule load={loadSearchDefinition}>
+                {({ default: SearchDefinition }) => <SearchDefinition note={note} ntxId={ntxId} />}
+            </WithLazyModule>
         </Collapsible>
     );
 }
@@ -76,7 +114,11 @@ function PromotedAttributes({ note, componentId, noteContext }: {
             title={t("note_title.promoted_attributes")}
             expanded={expanded} setExpanded={setExpanded}
         >
-            <PromotedAttributesContent note={note} componentId={componentId} cells={cells} setCells={setCells} />
+            <WithLazyModule load={loadPromotedAttributes}>
+                {({ PromotedAttributesContent }) => (
+                    <PromotedAttributesContent note={note} componentId={componentId} cells={cells} setCells={setCells} />
+                )}
+            </WithLazyModule>
         </ExternallyControlledCollapsible>
     ));
 }

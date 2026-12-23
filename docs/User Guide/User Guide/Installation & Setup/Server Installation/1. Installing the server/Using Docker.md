@@ -24,6 +24,9 @@ Optionally, edit the `docker-compose.yml` file to configure the container settin
 
 To keep the data somewhere else, edit the `volumes` entry in `docker-compose.yml` and change the host path before the colon (for example `- /srv/trilium-data:/home/node/trilium-data`). Leave the path after the colon unchanged.
 
+> [!NOTE]
+> Images up to v0.105 also found a volume mounted at `/home/node/.local/share/trilium-data`. Newer images use only `/home/node/trilium-data`, so when they find a document at the old path and none at the new one, Trilium stops at startup and names both paths instead of creating a new, empty document. Change the path after the colon to `/home/node/trilium-data`, or set `TRILIUM_DATA_DIR=/home/node/.local/share/trilium-data`.
+
 ### Start the container:
 
 Run the following command to start the container in the background:
@@ -119,7 +122,7 @@ If you want to run your instance in a non-default way, please use the volume swi
 
 ### Note on timezones
 
-If you are having timezone issues and you are not using docker-compose, you may need to add a `TZ` environment variable with the [TZ identifier](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) of your local timezone.
+By default, the container runs in UTC. The provided `docker-compose.yml` mounts the host's `/etc/localtime` so that the container uses the host's timezone instead. If the host has no `/etc/localtime`, or you are not using docker-compose, set a `TZ` environment variable with the [TZ identifier](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) of your local timezone (for example `TZ=America/New_York`).
 
 ### Other environment variables
 

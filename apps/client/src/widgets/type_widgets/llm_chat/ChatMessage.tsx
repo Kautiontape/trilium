@@ -1,10 +1,11 @@
 import "./ChatMessage.css";
 import "../markdown/MarkdownCommons.css";
 
-import {
-    type ContentBlock, type FileBlock, getMessageText, type ImageBlock, type LlmCitation,
-    type StoredMessage, type TextBlock, type TextFileBlock, type ThinkingBlock, type ToolCallBlock
+import type {
+    ContentBlock, FileBlock, ImageBlock, LlmCitation, StoredMessage, TextBlock, TextFileBlock,
+    ThinkingBlock, ToolCallBlock
 } from "@triliumnext/commons";
+import { getMessageText } from "@triliumnext/commons/src/lib/llm/chat_content.js";
 import { memo } from "preact/compat";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -12,7 +13,7 @@ import { t } from "../../../services/i18n.js";
 import utils from "../../../services/utils.js";
 import { ExtendedAdmonition } from "../../react/Admonition.js";
 import Button from "../../react/Button.js";
-import { useResizeObserver } from "../../react/hooks.js";
+import { useResizeObserver } from "../../react/hooks/dom.js";
 import LightboxLink from "../../react/LightboxLink.js";
 import LoadingSpinner from "../../react/LoadingSpinner.js";
 import { ReadOnlyTextContent } from "../text/ReadOnlyText.js";

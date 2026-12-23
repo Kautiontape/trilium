@@ -1,4 +1,7 @@
-import { dayjs, getWeekString, parseWeekString, WeekSettings } from "@triliumnext/commons";
+import type { WeekSettings } from "@triliumnext/commons";
+import { getWeekString, parseWeekString } from "@triliumnext/commons/src/lib/week_utils.js";
+
+import { dayjs } from "./dayjs.js";
 
 /** A level of the Trilium calendar hierarchy, from most to least specific. */
 export type CalendarLevel = "day" | "week" | "month" | "quarter" | "year";

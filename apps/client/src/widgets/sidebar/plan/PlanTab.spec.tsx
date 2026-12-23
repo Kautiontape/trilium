@@ -62,9 +62,12 @@ vi.mock("../../../services/caius", async (importOriginal) => {
 });
 
 const activeNote = vi.hoisted(() => ({ current: null as FNote | null }));
-vi.mock("../../react/hooks", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../../react/hooks")>()),
-    useActiveNoteContext: () => ({ note: activeNote.current, noteContext: undefined }),
+vi.mock("../../react/hooks/tree", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../react/hooks/tree")>()),
+    useActiveNoteContext: () => ({ note: activeNote.current, noteContext: undefined })
+}));
+vi.mock("../../react/hooks/tooltip", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../react/hooks/tooltip")>()),
     useStaticTooltip: () => {}
 }));
 

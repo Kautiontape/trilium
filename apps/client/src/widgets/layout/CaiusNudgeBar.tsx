@@ -1,6 +1,6 @@
 import "./CaiusNudgeBar.css";
 
-import { caiusOpener } from "@triliumnext/commons";
+import { caiusOpener } from "@triliumnext/commons/src/lib/caius_openers.js";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../entities/fnote";
@@ -15,7 +15,8 @@ import { isDesktop } from "../../services/utils";
 import { useCaiusEnabled } from "../sidebar/plan/PlanTab";
 import ActionButton from "../react/ActionButton";
 import Button from "../react/Button";
-import { useNoteLabel, useNoteProperty, useTriliumEvent } from "../react/hooks";
+import { useTriliumEvent } from "../react/hooks/events";
+import { useNoteLabel, useNoteProperty } from "../react/hooks/note";
 
 /** How long the bar waits after a change to the day's notes before it reads its state again. */
 export const NUDGE_REFRESH_DELAY_MS = 300;

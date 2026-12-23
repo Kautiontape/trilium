@@ -5,7 +5,7 @@ import { useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import CodeBlock from "../react/CodeBlock";
-import { useTriliumEvent } from "../react/hooks";
+import { useTriliumEvent } from "../react/hooks/events";
 import Modal from "../react/Modal";
 
 /**

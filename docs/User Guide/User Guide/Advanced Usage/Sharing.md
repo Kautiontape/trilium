@@ -94,7 +94,7 @@ Trilium allows you to share selected notes as **publicly accessible** read-only 
         </tr>
         <tr>
             <th><a class="reference-link" href="../Note%20Types/File.md">File</a></th>
-            <td>Basic interaction (downloading the file).</td>
+            <td>A PDF is shown in a viewer and a video or audio file plays in the browser's player. Any other file can be downloaded.</td>
             <td><ul><li>No further interaction supported.</li></ul></td>
         </tr>
     </tbody>
@@ -136,6 +136,8 @@ You can view a list of all shared notes by clicking on _Advanced_ → _Shared no
 ### Password protection
 
 To protect shared notes with a username and password, you can use the `#shareCredentials` attribute. Add this label to the note with the format `#shareCredentials="username:password"`. To protect an entire subtree, make sure the label is [inheritable](Attributes/Attribute%20Inheritance.md).
+
+A note behind credentials stays hidden from the pages that use it as a `~shareHtml` snippet or a `~shareTemplate`: a visitor who has not entered its credentials gets the page without the snippet, or with the default template.
 
 ## Advanced sharing options
 

@@ -1,7 +1,7 @@
 import type { CKTextEditor, ModelElement, ModelNode } from "@triliumnext/ckeditor5";
-import {
-    type CaiusConversation, caiusOpener, DEFAULT_TASK_STATES, type TaskStateDef
-} from "@triliumnext/commons";
+import type { CaiusConversation, TaskStateDef } from "@triliumnext/commons";
+import { caiusOpener } from "@triliumnext/commons/src/lib/caius_openers.js";
+import { DEFAULT_TASK_STATES } from "@triliumnext/commons/src/lib/task_states.js";
 
 import appContext, { type CommandNames } from "../components/app_context.js";
 import type FNote from "../entities/fnote.js";
