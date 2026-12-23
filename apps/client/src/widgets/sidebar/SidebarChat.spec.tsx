@@ -60,9 +60,12 @@ vi.mock("./RightPanelWidget.js", async () => {
         TabHeaderSlot: createContext<HTMLElement | null>(null)
     };
 });
-vi.mock("../react/hooks.js", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../react/hooks.js")>()),
-    useActiveNoteContext: () => ({ noteId: "day", note: null }),
+vi.mock("../react/hooks/tree.js", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../react/hooks/tree.js")>()),
+    useActiveNoteContext: () => ({ noteId: "day", note: null })
+}));
+vi.mock("../react/hooks/note.js", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../react/hooks/note.js")>()),
     useNote: () => null,
     useNoteProperty: () => h.chatTitle,
     useNoteLabelBoolean: () => [ false ]

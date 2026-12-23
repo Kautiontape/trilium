@@ -265,6 +265,32 @@ describe("FNote branches & children", () => {
         expect(await root.getSubtreeNoteIds()).toEqual(["depth0", "depth1", "depth2"]);
     });
 
+    it("getSubtreeNoteIds lists a saved search but not its results, and a clone once", async () => {
+        const root = buildNote({
+            title: "journal",
+            children: [
+                {
+                    id: "day",
+                    title: "day",
+                    children: [
+                        { id: "savedSearch", title: "search", type: "search" },
+                        { id: "clonedNote", title: "clone" }
+                    ]
+                },
+                { id: "otherDay", title: "other day" }
+            ]
+        });
+        const savedSearch = froca.getNoteFromCache("savedSearch");
+        const otherDay = froca.getNoteFromCache("otherDay");
+        expect(savedSearch).toBeTruthy();
+        expect(otherDay).toBeTruthy();
+        savedSearch?.children.push(buildNote({ id: "searchResult", title: "result" }).noteId, root.noteId);
+        otherDay?.children.push("clonedNote");
+
+        expect(await root.getSubtreeNoteIds()).toEqual(
+            [ "day", "savedSearch", "clonedNote", "otherDay" ]);
+    });
+
     it("getChildNoteIdsWithArchiveFiltering returns children directly for hidden/search/includeArchived", async () => {
         const hidden = buildNote({ id: "_hiddenParent", title: "hidden", children: [{ id: "hc", title: "hc" }] });
         expect(await hidden.getChildNoteIdsWithArchiveFiltering()).toEqual(["hc"]);
@@ -306,6 +332,17 @@ describe("FNote attachments", () => {
         expect((await note.getAttachmentsByRole("image")).map((a) => a.attachmentId)).toEqual(["att1"]);
         expect((await note.getAttachmentById("att2"))?.attachmentId).toBe("att2");
         expect(await note.getAttachmentById("missing")).toBeUndefined();
+    });
+
+    it("loads the attachments once for callers that ask before they arrive", async () => {
+        const attachments = [ makeAttachment({ attachmentId: "att1", role: "image" }) ];
+        const getAttachmentsForNote = vi.fn(async () => attachments);
+        const note = makeNote({ getAttachmentsForNote });
+
+        const results = await Promise.all([ note.getAttachments(), note.getAttachments(), note.getAttachmentsByRole("image") ]);
+
+        expect(getAttachmentsForNote).toHaveBeenCalledTimes(1);
+        expect(results).toEqual([ attachments, attachments, attachments ]);
     });
 });
 

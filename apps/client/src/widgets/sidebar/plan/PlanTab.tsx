@@ -2,7 +2,7 @@ import "./PlanTab.css";
 
 import type { CKTextEditor } from "@triliumnext/ckeditor5";
 
-import { caiusOpener } from "@triliumnext/commons";
+import { caiusOpener } from "@triliumnext/commons/src/lib/caius_openers.js";
 import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import appContext from "../../../components/app_context";
@@ -19,7 +19,8 @@ import { t } from "../../../services/i18n";
 import ActionButton from "../../react/ActionButton";
 import { Badge } from "../../react/Badge";
 import Button from "../../react/Button";
-import { useActiveNoteContext, useTriliumEvent } from "../../react/hooks";
+import { useTriliumEvent } from "../../react/hooks/events";
+import { useActiveNoteContext } from "../../react/hooks/tree";
 import LoadingSpinner from "../../react/LoadingSpinner";
 import NoItems from "../../react/NoItems";
 import { getEditorNoteId } from "../../react/NoteStore";

@@ -85,7 +85,7 @@ async function api(page: Page, method: string, path: string, body?: object) {
 }
 
 function calendarRoots(page: Page) {
-    return api(page, "GET", `search/${encodeURIComponent("#calendarRoot")}`) as Promise<string[]>;
+    return api(page, "GET", `search?searchString=${encodeURIComponent("#calendarRoot")}`) as Promise<string[]>;
 }
 
 async function noteContent(page: Page, noteId: string) {

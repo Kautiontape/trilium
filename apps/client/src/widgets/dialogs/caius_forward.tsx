@@ -1,17 +1,17 @@
 import "../launch_bar/CalendarWidget.css";
 import "./caius_forward.css";
 
-import { dayjs, type Dayjs } from "@triliumnext/commons";
 import { useRef, useState } from "preact/hooks";
 
 import { caiusNow } from "../../services/caius";
+import { dayjs, type Dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
 import Calendar from "../launch_bar/Calendar";
-import { AdjustDateButton, MONTHS } from "../launch_bar/CalendarWidget";
+import { AdjustDateButton, MONTHS } from "../launch_bar/CalendarDropdown";
 import Button from "../react/Button";
 import FormGroup from "../react/FormGroup";
 import FormTextBox from "../react/FormTextBox";
-import { useTriliumEvent } from "../react/hooks";
+import { useTriliumEvent } from "../react/hooks/events";
 import Modal from "../react/Modal";
 import SegmentedChoice from "../react/SegmentedChoice";
 

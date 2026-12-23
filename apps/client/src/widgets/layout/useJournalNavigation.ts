@@ -15,7 +15,7 @@ import {
     stepValue
 } from "../../services/journal_navigation";
 import search from "../../services/search";
-import { useTriliumOptionInt } from "../react/hooks";
+import { useTriliumOptionInt } from "../react/hooks/options";
 
 export interface Crumb {
     level: CalendarLevel;

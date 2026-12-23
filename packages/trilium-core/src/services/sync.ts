@@ -1,4 +1,4 @@
-import type { EntityChange, EntityChangeRecord, EntityRow } from "@triliumnext/commons";
+import { EMPTY_BLOB_ID, type EntityChange, type EntityChangeRecord, type EntityRow } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
 import appInfo from "./app_info.js";
@@ -300,6 +300,15 @@ async function doLogin(): Promise<SyncContext> {
 }
 
 async function pullChanges(syncContext: SyncContext) {
+    try {
+        await pullChangeBatches(syncContext);
+    } finally {
+        // A failed pull must not hand its total to the next one, whose progress would start from it.
+        totalPullCount = null;
+    }
+}
+
+async function pullChangeBatches(syncContext: SyncContext) {
     const log = getLog();
     const maxBatchBytes = getMaxPullBatchBytes();
     const maxBlobContentSize = getMaxBlobContentSize();
@@ -357,7 +366,7 @@ async function pullChanges(syncContext: SyncContext) {
                 // and count only this session's work.
                 const alreadyPulled = sqlInit.isDbInitialized()
                     ? 0
-                    : getSql().getValue<number>("SELECT COUNT(1) FROM entity_changes WHERE isSynced = 1") ?? 0;
+                    : getSql().getValue<number>("SELECT COUNT(1) FROM entity_changes WHERE isSynced = 1");
                 totalPullCount = alreadyPulled + resp.entityChanges.length + outstandingPullCount;
             }
 
@@ -408,6 +417,7 @@ async function pullChanges(syncContext: SyncContext) {
         });
 
         if (batch.length > 0) {
+            /* v8 ignore next -- the first response of a pull sets totalPullCount to at least its own length */
             if (totalPullCount) {
                 ws.syncPullInProgress({
                     pulled: Math.max(0, totalPullCount - outstandingPullCount),
@@ -426,8 +436,6 @@ async function pullChanges(syncContext: SyncContext) {
     }
 
     log.info("Finished pull");
-
-    totalPullCount = null;
 }
 
 async function fetchChangesChunk(syncContext: SyncContext, cursor: number, maxBlobContentSize: number): Promise<ChangesResponse> {
@@ -492,8 +500,10 @@ async function pushChanges(syncContext: SyncContext) {
             break;
         }
 
+        const stubIds = getSyncStubIds(entityChanges);
         const filteredEntityChanges = entityChanges.filter((entityChange) => {
-            if (entityChange.instanceId === syncContext.instanceId) {
+            // A sync stub's empty content would replace the copy the sync server holds in full.
+            if (entityChange.instanceId === syncContext.instanceId || (entityChange.entityName === "blobs" && stubIds.has(entityChange.entityId))) {
                 // this may set lastSyncedPush beyond what's actually sent (because of size limit)
                 // so this is applied to the database only if there's no actual update
                 lastSyncedPush = entityChange.id;
@@ -528,6 +538,7 @@ async function pushChanges(syncContext: SyncContext) {
 
         lastSyncedPush = entityChangesRecords[entityChangesRecords.length - 1].entityChange.id;
 
+        /* v8 ignore next -- the pushed records are rows of entity_changes, which always carry an id */
         if (lastSyncedPush) {
             setLastSyncedPush(lastSyncedPush);
         }
@@ -536,6 +547,18 @@ async function pushChanges(syncContext: SyncContext) {
 
 async function syncFinished(syncContext: SyncContext) {
     await syncRequest(syncContext, "POST", "/api/sync/finished");
+}
+
+/** The blobs among `entityChanges` that are sync stubs: empty content under a `blobId` that is not `EMPTY_BLOB_ID`. */
+function getSyncStubIds(entityChanges: EntityChange[]) {
+    const blobIds = entityChanges.filter((ec) => ec.entityName === "blobs" && !ec.isErased).map((ec) => ec.entityId);
+    if (blobIds.length === 0) {
+        return new Set<string>();
+    }
+
+    return new Set(getSql().getColumn<string>(
+        "SELECT blobId FROM blobs WHERE LENGTH(content) = 0 AND blobId != ? AND blobId IN (SELECT value FROM json_each(?))",
+        [ EMPTY_BLOB_ID, JSON.stringify(blobIds) ]));
 }
 
 /**

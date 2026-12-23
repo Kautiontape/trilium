@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { getLog } from "../../log.js";
-import { allToolRegistries, resolveToolRegistries } from "./index.js";
+import { allToolRegistries, registerToolRegistry, resolveToolRegistries } from "./index.js";
 import { registerToolRegistryLoader } from "./registration.js";
 import { defineTools, type ToolRegistry } from "./tool_registry.js";
 
@@ -81,6 +81,15 @@ describe("resolveToolRegistries", () => {
         expect(allToolRegistries).toContain(later);
         expect(error).toHaveBeenCalledWith(expect.stringContaining("no guide on disk"));
         error.mockRestore();
+    });
+
+    it("registers a registry only once, however often it is added", () => {
+        const registry = makeRegistry("twice_tool");
+        added.push(registry);
+
+        registerToolRegistry(registry);
+        registerToolRegistry(registry);
+        expect(allToolRegistries.filter((r) => r === registry)).toHaveLength(1);
     });
 
     it("picks up a loader registered after an earlier resolve completed", async () => {

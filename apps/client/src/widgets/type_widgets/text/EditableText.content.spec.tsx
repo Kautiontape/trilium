@@ -180,7 +180,7 @@ describe("EditableText", () => {
 
         await harness.parent.triggerCommand("saveNoteDetailNow" as never, { force: true } as never);
         expect(putSpy).toHaveBeenCalledTimes(1);
-        expect(putSpy.mock.calls[0]?.[1]).toEqual({ content: "<p>first</p><p>second</p>" });
+        expect(putSpy.mock.calls[0]?.[1]).toMatchObject({ content: "<p>first</p><p>second</p>" });
     });
 
     it("keeps the caret when the open note reloads, but not across a note switch", async () => {

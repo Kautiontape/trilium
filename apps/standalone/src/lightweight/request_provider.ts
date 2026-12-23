@@ -1,5 +1,6 @@
 import type { ExecOpts, FetchApiOpts, FetchedResource, FetchResourceOpts, RequestProvider } from "@triliumnext/core";
 import { readCappedResponse, validateFetchableUrl } from "@triliumnext/core/src/services/request.js";
+import { encodeBase64 } from "@triliumnext/core/src/services/utils/binary.js";
 
 /**
  * Fetch-based implementation of RequestProvider for browser environments.
@@ -27,7 +28,7 @@ export default class FetchRequestProvider implements RequestProvider {
         // the browser manages cookies automatically via credentials: 'include'.
 
         if (opts.auth?.password) {
-            headers["trilium-cred"] = btoa(`dummy:${opts.auth.password}`);
+            headers["trilium-cred"] = encodeBase64(`dummy:${opts.auth.password}`);
         }
         if (opts.auth?.totpToken) {
             headers["trilium-totp"] = opts.auth.totpToken;
@@ -35,7 +36,7 @@ export default class FetchRequestProvider implements RequestProvider {
 
         let body: string | undefined;
         if (opts.body) {
-            body = typeof opts.body === "object" ? JSON.stringify(opts.body) : opts.body;
+            body = typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
         }
 
         const controller = new AbortController();
@@ -57,7 +58,7 @@ export default class FetchRequestProvider implements RequestProvider {
 
             if ([200, 201, 204].includes(response.status)) {
                 const text = await response.text();
-                return text.trim() ? JSON.parse(text) : null;
+                return text.trim() ? JSON.parse(text) : null as T;
             }
             const text = await response.text();
             let errorMessage: string;

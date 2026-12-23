@@ -1,4 +1,5 @@
-import { getNoteIcon, HighlightedTokenInfo, isMarkdownMime, type NoteType } from "@triliumnext/commons";
+import type { HighlightedTokenInfo, NoteType } from "@triliumnext/commons";
+import { getNoteIcon, isHandwritingNote, isMarkdownMime } from "@triliumnext/commons/src/lib/notes.js";
 
 import cssClassManager from "../services/css_class_manager.js";
 import type { Froca } from "../services/froca-interface.js";
@@ -62,6 +63,8 @@ export default class FNote {
     parentToBranch: Record<string, string>;
     childToBranch: Record<string, string>;
     attachments: FAttachment[] | null;
+    /** The request for {@link attachments} while it is under way. */
+    #attachmentsLoad: Promise<FAttachment[]> | undefined;
 
     // Managed by Froca.
     searchResultsLoaded?: boolean;
@@ -266,17 +269,25 @@ export default class FNote {
         return this.children;
     }
 
+    /**
+     * Lists the descendants depth-first, each once. A saved search is listed without its results,
+     * as in `BNote.getSubtree()`: the results lie outside the subtree and can contain this note.
+     */
     async getSubtreeNoteIds(includeArchived = false, maxDepth = -1) {
-        const noteIds: (string | string[])[] = [];
-        for (const child of await this.getChildNotes()) {
-            if (child.isArchived && !includeArchived) continue;
+        const noteIds = new Set<string>();
+        await this.#collectSubtreeNoteIds(noteIds, includeArchived, maxDepth);
+        return [ ...noteIds ];
+    }
 
-            noteIds.push(child.noteId);
-            if (maxDepth !== 0) {
-                noteIds.push(await child.getSubtreeNoteIds(includeArchived, maxDepth - 1));
+    async #collectSubtreeNoteIds(noteIds: Set<string>, includeArchived: boolean, maxDepth: number) {
+        for (const child of await this.getChildNotes()) {
+            if ((child.isArchived && !includeArchived) || noteIds.has(child.noteId)) continue;
+
+            noteIds.add(child.noteId);
+            if (maxDepth !== 0 && child.type !== "search") {
+                await child.#collectSubtreeNoteIds(noteIds, includeArchived, maxDepth - 1);
             }
         }
-        return noteIds.flat();
     }
 
     async getSubtreeNotes() {
@@ -289,11 +300,14 @@ export default class FNote {
     }
 
     async getAttachments() {
-        if (!this.attachments) {
-            this.attachments = await this.froca.getAttachmentsForNote(this.noteId);
-        }
+        if (this.attachments) return this.attachments;
 
-        return this.attachments;
+        this.#attachmentsLoad ??= this.froca.getAttachmentsForNote(this.noteId)
+            .then((attachments) => (this.attachments = attachments))
+            .finally(() => {
+                this.#attachmentsLoad = undefined;
+            });
+        return await this.#attachmentsLoad;
     }
 
     async getAttachmentsByRole(role: string) {
@@ -1006,6 +1020,11 @@ export default class FNote {
 
     isMarkdown() {
         return this.type === "code" && isMarkdownMime(this.mime);
+    }
+
+    /** Whether the note is a handwriting note, which is a `code` note of a media type of its own. */
+    isHandwriting() {
+        return isHandwritingNote(this.type, this.mime);
     }
 
     isIconPack() {

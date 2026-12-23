@@ -1,5 +1,18 @@
 import { listSkills, readSkill, SKILLS } from "@triliumnext/core/src/services/llm/skills.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const registered = vi.hoisted(() => ({ reader: null as ((file: string) => string | null) | null }));
+
+vi.mock("@triliumnext/core/src/services/llm/skills.js", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@triliumnext/core/src/services/llm/skills.js")>();
+    return {
+        ...actual,
+        registerSkillReader: (reader: (file: string) => string | null) => {
+            registered.reader = reader;
+            actual.registerSkillReader(reader);
+        }
+    };
+});
 
 import { registerStandaloneLlmExtensions } from "./llm_skills.js";
 
@@ -20,6 +33,7 @@ describe("standalone skill sheets", () => {
     it("answers with nothing for a file it does not carry", () => {
         registerStandaloneLlmExtensions();
         expect(readSkill("no_such_skill")).toBeNull();
+        expect(registered.reader?.("no_such_file.md")).toBeNull();
     });
 
     it("serves exactly core's catalog, so the server-only caius skill never shows up", () => {

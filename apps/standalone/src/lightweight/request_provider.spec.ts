@@ -23,6 +23,11 @@ function lastInit(spy: ReturnType<typeof mockFetch>): RequestInit {
     return spy.mock.calls[0][1] as RequestInit;
 }
 
+/** Decodes `trilium-cred` as `checkCredentials()` does: base64, then UTF-8. */
+function decodeCredHeader(header: string) {
+    return new TextDecoder().decode(Uint8Array.from(atob(header), (c) => c.charCodeAt(0)));
+}
+
 afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
@@ -75,9 +80,19 @@ describe("FetchRequestProvider.exec", () => {
         expect((lastInit(spy).headers as Record<string, string>)["trilium-totp"]).toBe("123456");
     });
 
+    it("encodes a non-ASCII password in trilium-cred as UTF-8, as the server decodes it", async () => {
+        for (const password of [ "heslo-é", "heslo-ěšč" ]) {
+            const spy = mockFetch({ status: 200, text: async () => "{}" });
+            await provider.exec({ method: "GET", url: `${location.origin}/x`, auth: { password } } as ExecOpts);
+            const headers = lastInit(spy).headers as Record<string, string>;
+            expect(decodeCredHeader(headers["trilium-cred"])).toBe(`dummy:${password}`);
+            spy.mockRestore();
+        }
+    });
+
     it("serializes object bodies as JSON and passes string bodies through", async () => {
         const spy = mockFetch({ status: 200, text: async () => "{}" });
-        await provider.exec({ method: "POST", url: `${location.origin}/x`, body: { a: 1 } } as ExecOpts);
+        await provider.exec({ proxy: null, timeout: 0, method: "POST", url: `${location.origin}/x`, body: { a: 1 } });
         expect(lastInit(spy).body).toBe(JSON.stringify({ a: 1 }));
 
         spy.mockClear();
@@ -228,5 +243,38 @@ describe("FetchRequestProvider.fetchResource", () => {
 
         await expect(provider.fetchResource("https://example.com/p", { maxBytes: 10 }))
             .rejects.toThrow(/Failed to fetch/);
+    });
+
+    it("aborts a request still waiting after five seconds", async () => {
+        vi.useFakeTimers();
+        let signal: AbortSignal | undefined;
+        vi.spyOn(globalThis, "fetch").mockImplementation((_url, init) => new Promise<Response>((_resolve, reject) => {
+            signal = init?.signal ?? undefined;
+            signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        }));
+
+        const rejection = expect(provider.fetchResource("https://example.com/slow", { maxBytes: 10 }))
+            .rejects.toThrow("aborted");
+        await vi.advanceTimersByTimeAsync(4999);
+        expect(signal?.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        await rejection;
+        expect(signal?.aborted).toBe(true);
+    });
+});
+
+describe("FetchRequestProvider.fetchApi", () => {
+    it("calls the validated URL with the init it is given, and refuses a bad one", async () => {
+        const response = new Response("{}");
+        const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+        const init = { method: "POST", body: "{}" };
+
+        await expect(provider.fetchApi("https://api.example.com/v1/chat", init, { allowPrivateNetwork: false }))
+            .resolves.toBe(response);
+        expect(spy).toHaveBeenCalledWith("https://api.example.com/v1/chat", init);
+
+        await expect(provider.fetchApi("file:///etc/passwd", {}, { allowPrivateNetwork: false }))
+            .rejects.toThrow(/http and https/);
+        expect(spy).toHaveBeenCalledTimes(1);
     });
 });
