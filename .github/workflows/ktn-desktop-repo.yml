@@ -87,7 +87,9 @@ jobs:
           # apps/desktop/dist/out — not apps/desktop/out. Search rather than hardcode,
           # so a future forge config change surfaces as a clear error instead of a
           # mystery.
-          SRC=$(find apps/desktop -maxdepth 4 -type d -name '*-linux-x64' -print -quit)
+          # Match on app.asar: native modules such as sherpa-onnx-linux-x64 share the suffix.
+          ASAR=$(find apps/desktop -maxdepth 6 -path '*-linux-x64/resources/app.asar' -print -quit)
+          SRC=${ASAR%/resources/app.asar}
           if [[ -z "$SRC" ]]; then
             echo "::error::No linux-x64 packaged output found under apps/desktop"
             echo "Candidate directories:"
